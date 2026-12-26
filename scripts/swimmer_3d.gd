@@ -32,6 +32,7 @@ var goal_dive_timer: float = 0.0
 var is_backstroke: bool = false
 var is_replay_override: bool = false
 
+var _swim_pivot: Node3D
 var _model_root: Node3D
 var _skeleton: Skeleton3D
 var _idx_head: int = -1
@@ -72,10 +73,15 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	facing = Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
 	swim_phase = float(p_num) * 1.37
 
-	# Modello umano reale CC0 Quaternius
+	# Modello umano reale CC0 Quaternius dentro _swim_pivot (ruota attorno al petto a pelo d'acqua!)
+	_swim_pivot = Node3D.new()
+	_swim_pivot.position = Vector3(0.0, -GameConstants.SWIMMER_Y, 0.0) # y=0.0 superficie acqua!
+	add_child(_swim_pivot)
+
 	_model_root = athlete_scene.instantiate() as Node3D
 	_model_root.scale = Vector3(1.06, 1.06, 1.06)
-	add_child(_model_root)
+	_model_root.position = Vector3(0.0, -1.35, 0.0)
+	_swim_pivot.add_child(_model_root)
 
 	# Pelle umana naturale distinta per ogni atleta
 	var skin_tones := [
@@ -360,29 +366,37 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 		goal_dive_timer = maxf(0.0, goal_dive_timer - delta)
 
 	var target_yaw := atan2(facing.x, facing.z)
-	_model_root.rotation.y = lerp_angle(_model_root.rotation.y, target_yaw, minf(1.0, delta * 12.0))
+	_swim_pivot.rotation.y = lerp_angle(_swim_pivot.rotation.y, target_yaw, minf(1.0, delta * 12.0))
 
-	# Postura fluida da pallanuoto (senza inclinazioni rigide innaturali!)
-	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.75 and (not has_ball) and role != "GK"
+	# Appena un giocatore si muove (spd > 0.28) scende ORIZZONTALE sull'acqua e NUOTA!
+	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.28 and (not has_ball) and role != "GK"
 	var target_pitch := 0.04
-	var float_y := 0.06
+	var target_model_y := -1.32
+	var target_pivot_y := -GameConstants.SWIMMER_Y
 	if is_excluded or is_fouled_out:
 		target_pitch = 0.0
-		_model_root.position.y = 0.96
+		target_model_y = 0.0
+		target_pivot_y = 0.0
 	elif is_swimming:
 		if is_backstroke:
-			target_pitch = -0.26 # dorso alto elegante
-			float_y = 0.14
+			target_pitch = -1.36 # ORIZZONTALE a DORSO ALTO sull'acqua!
+			target_model_y = -1.18
+			target_pivot_y = -GameConstants.SWIMMER_Y + 0.06
 		else:
-			target_pitch = 0.52 # stile libero alto testa fuori
-			float_y = 0.14
-		_model_root.position.y = float_y + sin(_wake_time * 4.5 + number) * 0.045
+			target_pitch = 1.44 # ORIZZONTALE a STILE LIBERO ALTO sulla superficie dell'acqua!
+			target_model_y = -1.18
+			target_pivot_y = -GameConstants.SWIMMER_Y + 0.08
+		target_pivot_y += sin(_wake_time * 5.0 + number) * 0.035
 	else:
-		target_pitch = 0.10 if spd > 0.5 else 0.03
-		_model_root.position.y = 0.05 + sin(_wake_time * 3.8 + number) * 0.03
+		# Assetto verticale a bicicletta (eggbeater) con spalle e testa fuori
+		target_pitch = 0.06
+		target_model_y = -1.28
+		target_pivot_y = -GameConstants.SWIMMER_Y + 0.04 + sin(_wake_time * 4.0 + number) * 0.03
 
+	_swim_pivot.position.y = lerpf(_swim_pivot.position.y, target_pivot_y, minf(1.0, delta * 10.0))
+	_model_root.position.y = lerpf(_model_root.position.y, target_model_y, minf(1.0, delta * 10.0))
 	if not is_replay_override:
-		_model_root.rotation.x = lerpf(_model_root.rotation.x, target_pitch - throw_anim * 0.22, minf(1.0, delta * 8.0))
+		_swim_pivot.rotation.x = lerpf(_swim_pivot.rotation.x, target_pitch - throw_anim * 0.20, minf(1.0, delta * 9.0))
 
 	_animate_swim_skeleton(is_swimming, spd)
 
@@ -431,68 +445,64 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 			puff.position = Vector3(sin(ang) * dist, -GameConstants.SWIMMER_Y + 0.05, cos(ang) * dist)
 			puff.scale = Vector3(sc, sc * 0.5, sc)
 
-func _animate_swim_skeleton(is_swimming: bool, spd: float) -> void:
+func _apply_arm_world_delta(idx: int, rest_q: Quaternion, world_euler: Vector3) -> void:
+	if idx < 0:
+		return
+	var dq := Quaternion.from_euler(world_euler)
+	_skeleton.set_bone_pose_rotation(idx, dq * rest_q)
+
+func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 	if _skeleton == null or is_excluded or is_fouled_out:
 		return
 
 	if role == "GK":
-		var wave := sin(_wake_time * 4.8) * 0.16
+		var wave := sin(_wake_time * 4.8) * 0.18
 		var dive := sin(goal_dive_timer * 8.0) * 0.55 if goal_dive_timer > 0.0 else 0.0
-		if _idx_uarm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(-0.25, 0.0, -1.65 + wave - dive)))
-		if _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(-0.25, 0.0, 1.65 - wave + dive)))
-		if _idx_larm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.0, 0.0, -0.25)))
-		if _idx_larm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.0, 0.0, 0.25)))
+		_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(0.0, 0.0, -0.95 + wave - dive))
+		_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(0.0, 0.0, 0.95 - wave + dive))
 		return
 
-	# Battere gambe fluido sott'acqua (flutter kick)
-	var kick := sin(swim_phase * 2.2) * (0.32 if spd > 0.7 else 0.12)
+	# Battere gambe fluido (flutter kick) sull'asse avanti-indietro reale
+	var kick := sin(swim_phase * 2.4) * (0.45 if is_swimming else 0.16)
 	if _idx_thigh_l >= 0:
 		_skeleton.set_bone_pose_rotation(_idx_thigh_l, _rest_thigh_l * Quaternion.from_euler(Vector3(kick, 0.0, 0.0)))
 	if _idx_thigh_r >= 0:
 		_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(-kick, 0.0, 0.0)))
 
 	if is_swimming:
-		# Movimento bracciata naturale (senza effetto manichino/ali a T-pose!)
+		# VERO STILE LIBERO / DORSO: bracciate circolari complete sopra il pelo dell'acqua!
 		var dir_sign := -1.0 if is_backstroke else 1.0
-		var s_l := sin(swim_phase) * 0.95 * dir_sign
-		var s_r := sin(swim_phase + PI) * 0.95 * dir_sign
-		var lift_l := maxf(0.0, cos(swim_phase)) * 0.65
-		var lift_r := maxf(0.0, cos(swim_phase + PI)) * 0.65
-		var roll := sin(swim_phase) * 0.18
+		var phase_l := swim_phase * dir_sign
+		var phase_r := (swim_phase + PI) * dir_sign
+		var roll := sin(swim_phase) * 0.22
 
 		if _idx_spine2 >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(0.0, roll, 0.0)))
 		if _idx_head >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(0.28 if is_backstroke else -0.44, -roll * 0.5, 0.0)))
-		# Abbassa le braccia dalla T-pose (-1.05 / +1.05 in Z) e fa bracciata pulita avanti-indietro!
-		if _idx_uarm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(s_l, 0.0, -1.05 + lift_l)))
+			var h_pitch := 0.95 if is_backstroke else -1.18
+			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(h_pitch, -roll * 0.4, 0.0)))
+
+		_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(phase_l, 0.0, 0.95))
+		_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(phase_r, 0.0, -0.95))
 		if _idx_larm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.35 + lift_l * 0.55, 0.0, 0.0)))
-		if _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(s_r, 0.0, 1.05 - lift_r)))
+			var bl := maxf(0.0, sin(phase_l)) * 0.72
+			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(bl, 0.0, 0.0)))
 		if _idx_larm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.35 + lift_r * 0.55, 0.0, 0.0)))
+			var br := maxf(0.0, sin(phase_r)) * 0.72
+			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(br, 0.0, 0.0)))
 	else:
-		# Assetto verticale a bicicletta (eggbeater): braccio sinistro appoggia, destro alza il tiro!
-		var scull := sin(_wake_time * 5.2 + number) * 0.18
-		var raise_r := -1.85 - charge_ratio * 0.35 + throw_anim * 1.15 if has_ball else -scull
+		# EGGBEATER (assetto verticale): sinistro appoggia, destro alza la palla sopra la testa!
+		var scull := sin(_wake_time * 5.2 + number) * 0.20
 		if _idx_spine2 >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(0.0, scull * 0.25, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(0.0, scull * 0.2, 0.0)))
 		if _idx_head >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head)
-		if _idx_uarm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(scull, 0.0, -1.10)))
-		if _idx_larm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.42, 0.0, 0.0)))
-		if _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(raise_r, 0.0, 1.10 if not has_ball else 0.45)))
-		if _idx_larm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.55 if has_ball else 0.35, 0.0, 0.0)))
+		_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(scull, 0.0, 1.05))
+		if has_ball:
+			var raise_r := -2.1 - charge_ratio * 0.4 + throw_anim * 1.4
+			_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(raise_r, 0.0, -0.35))
+		else:
+			_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(-scull, 0.0, -1.05))
 
 func _apply_human_materials(node: Node, mat_skin: Material) -> void:
 	if node is MeshInstance3D:
