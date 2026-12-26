@@ -84,13 +84,13 @@ func tick(delta: float, ball_x: float) -> void:
 			_flag_mesh.visible = false
 			_card_mesh.visible = false
 
-func _paint_referee(node: Node, mat_a: Material, mat_b: Material) -> void:
+func _paint_referee(node: Node, mat_a: Material, _mat_b: Material) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		mi.material_override = mat_a if mi.name.to_lower().contains("surface") else mat_b
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.material_override = mat_a
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in node.get_children():
-		_paint_referee(c, mat_a, mat_b)
+		_paint_referee(c, mat_a, _mat_b)
 
 func _find_anim_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:

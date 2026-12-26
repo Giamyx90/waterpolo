@@ -57,9 +57,7 @@ func _build_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.65
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.12
+	env.glow_enabled = false
 
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -69,8 +67,7 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
 	sun.light_color = Color(1.0, 0.97, 0.90)
 	sun.light_energy = 1.45
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55.0
+	sun.shadow_enabled = false
 	add_child(sun)
 
 	var fill := DirectionalLight3D.new()
@@ -109,8 +106,8 @@ func _build_basin() -> void:
 func _build_water() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(26.0, 16.0)
-	pm.subdivide_width = 72
-	pm.subdivide_depth = 44
+	pm.subdivide_width = 24
+	pm.subdivide_depth = 14
 
 	water_mesh = MeshInstance3D.new()
 	water_mesh.mesh = pm
@@ -231,30 +228,48 @@ func _build_markings_and_buoys() -> void:
 		line_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		add_child(_make_box(Vector3(0.08, 0.02, 16.0), Vector3(mx, 0.08, 0.0), line_m, false))
 
-	# Boe galleggianti lungo i due bordi laterali
+	# Boe galleggianti raggruppate in un UNICO MultiMeshInstance3D (1 draw call -> 60fps WebGL2!)
+	var buoy_positions: Array[Vector3] = []
+	var buoy_colors: Array[Color] = []
 	var x := -12.6
 	var idx := 0
 	while x <= 12.6:
-		var bmat := white_mat
 		var dist_edge := 13.0 - absf(x)
+		var bc := Color(0.96, 0.98, 1.0)
 		if dist_edge < GameConstants.TWO_M_DIST:
-			bmat = red_mat if idx % 2 == 0 else white_mat
+			bc = Color(0.95, 0.16, 0.16) if idx % 2 == 0 else Color(0.96, 0.98, 1.0)
 		elif dist_edge < GameConstants.FIVE_M_DIST:
-			bmat = yellow_mat if idx % 2 == 0 else blue_mat
+			bc = Color(1.0, 0.86, 0.12) if idx % 2 == 0 else Color(0.10, 0.48, 0.95)
 		else:
-			bmat = blue_mat if idx % 2 == 0 else white_mat
-
-		for bz in [-7.85, 7.85]:
-			var buoy := MeshInstance3D.new()
-			var sph := SphereMesh.new()
-			sph.radius = 0.14
-			sph.height = 0.26
-			buoy.mesh = sph
-			buoy.material_override = bmat
-			buoy.position = Vector3(x, 0.04, bz)
-			add_child(buoy)
+			bc = Color(0.10, 0.48, 0.95) if idx % 2 == 0 else Color(0.96, 0.98, 1.0)
+		buoy_positions.append(Vector3(x, 0.04, -7.85))
+		buoy_colors.append(bc)
+		buoy_positions.append(Vector3(x, 0.04, 7.85))
+		buoy_colors.append(bc)
 		x += 0.72
 		idx += 1
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var sph := SphereMesh.new()
+	sph.radius = 0.14
+	sph.height = 0.26
+	sph.radial_segments = 8
+	sph.rings = 6
+	mm.mesh = sph
+	mm.instance_count = buoy_positions.size()
+	for i in range(buoy_positions.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, buoy_positions[i]))
+		mm.set_instance_color(i, buoy_colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var mm_mat := StandardMaterial3D.new()
+	mm_mat.vertex_color_use_as_albedo = true
+	mm_mat.roughness = 0.35
+	mmi.material_override = mm_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
 
 func _build_goals() -> void:
 	net_left = _create_goal(-1)

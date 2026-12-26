@@ -51,41 +51,70 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	is_captain = p_captain
 	facing = Vector3(1, 0, 0) if team == 0 else Vector3(-1, 0, 0)
 
-	# Modello 3D reale riggato (Mixamo Xbot.glb)
+	# Modello 3D umano reale CC0 (Quaternius Universal Base Characters)
 	_model_root = athlete_scene.instantiate() as Node3D
-	_model_root.scale = Vector3(1.08, 1.08, 1.08)
+	_model_root.scale = Vector3(1.06, 1.06, 1.06)
 	add_child(_model_root)
 
-	# Colorazione realistica squadra (Blu / Rosso / Portiere Verde-Oro)
-	var body_col := GameConstants.BLUE_MAIN if team == 0 else GameConstants.RED_MAIN
-	var accent_col := Color(0.95, 0.98, 1.0) if team == 0 else Color(0.18, 0.06, 0.08)
+	# Colorazione realistica: pelle umana naturale + costume e calottina squadra!
+	var cap_col := GameConstants.BLUE_MAIN if team == 0 else GameConstants.RED_MAIN
+	var strap_col := Color(0.96, 0.98, 1.0) if team == 0 else Color(0.14, 0.04, 0.06)
 	if role == "GK":
-		body_col = Color(0.08, 0.68, 0.36)
-		accent_col = GameConstants.GOLD
+		cap_col = Color(0.96, 0.16, 0.16)
+		strap_col = GameConstants.GOLD
 
-	var mat_body := StandardMaterial3D.new()
-	mat_body.albedo_color = body_col
-	mat_body.roughness = 0.36
-	mat_body.metallic = 0.08
-
+	var skin_tones := [
+		Color(0.88, 0.69, 0.54),
+		Color(0.80, 0.60, 0.45),
+		Color(0.68, 0.48, 0.34),
+		Color(0.92, 0.74, 0.60),
+	]
 	var mat_skin := StandardMaterial3D.new()
-	mat_skin.albedo_color = Color(0.84, 0.66, 0.52)
-	mat_skin.roughness = 0.48
+	mat_skin.albedo_color = skin_tones[(number + team) % skin_tones.size()]
+	mat_skin.roughness = 0.52
 
-	_apply_team_materials(_model_root, mat_body, mat_skin)
+	_apply_team_materials(_model_root, mat_skin, mat_skin)
 
-	# Calottina da pallanuoto 3D sopra la testa
+	# Calottina da pallanuoto 3D + paraorecchie + occhialini
 	var cap_mat := StandardMaterial3D.new()
-	cap_mat.albedo_color = accent_col
+	cap_mat.albedo_color = cap_col
 	cap_mat.roughness = 0.25
 	_cap_mesh = MeshInstance3D.new()
 	var csph := SphereMesh.new()
-	csph.radius = 0.165
-	csph.height = 0.24
+	csph.radius = 0.155
+	csph.height = 0.22
+	csph.radial_segments = 12
+	csph.rings = 8
 	_cap_mesh.mesh = csph
 	_cap_mesh.material_override = cap_mat
-	_cap_mesh.position = Vector3(0.0, 1.72, 0.0)
+	_cap_mesh.position = Vector3(0.0, 1.66, -0.01)
 	_model_root.add_child(_cap_mesh)
+
+	var strap_mat := StandardMaterial3D.new()
+	strap_mat.albedo_color = strap_col
+	strap_mat.roughness = 0.3
+	for ex in [-0.14, 0.14]:
+		var ear := MeshInstance3D.new()
+		var es := CylinderMesh.new()
+		es.top_radius = 0.055; es.bottom_radius = 0.055; es.height = 0.04; es.radial_segments = 8
+		ear.mesh = es
+		ear.material_override = strap_mat
+		ear.position = Vector3(ex, 1.59, 0.0)
+		ear.rotation.z = PI * 0.5
+		_model_root.add_child(ear)
+
+	# Fascia occhi / occhialini realistici
+	var gog := MeshInstance3D.new()
+	var gbox := BoxMesh.new()
+	gbox.size = Vector3(0.22, 0.065, 0.06)
+	gog.mesh = gbox
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.10, 0.14, 0.22)
+	gmat.roughness = 0.12
+	gmat.metallic = 0.65
+	gog.material_override = gmat
+	gog.position = Vector3(0.0, 1.60, 0.13)
+	_model_root.add_child(gog)
 
 	_anim_player = _find_anim_player(_model_root)
 	_play_anim("idle")
@@ -209,11 +238,11 @@ func tick_visual(delta: float, special_ready: bool) -> void:
 func _apply_team_materials(node: Node, mat_body: Material, mat_skin: Material) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		if mi.name.to_lower().contains("surface"):
-			mi.material_override = mat_body
-		else:
-			mi.material_override = mat_skin
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi.material_override == null and mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			var existing := mi.get_active_material(0)
+			if existing == null:
+				mi.material_override = mat_skin
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in node.get_children():
 		_apply_team_materials(c, mat_body, mat_skin)
 

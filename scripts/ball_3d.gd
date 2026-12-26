@@ -28,7 +28,7 @@ func _ready() -> void:
 	mat.roughness = 0.24
 	mat.metallic = 0.05
 	_mesh.material_override = mat
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
 
 	_aura = MeshInstance3D.new()

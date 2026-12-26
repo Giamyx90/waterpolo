@@ -30,8 +30,10 @@ var _red_team: Array[Swimmer3D] = []
 var _active_player: Swimmer3D = null
 var _athlete_scene: PackedScene
 
-# Effetti 3D leggeri (spruzzi/particelle)
+# Effetti 3D leggeri (mesh + materiali condivisi per zero stutter WebGL2!)
 var _fx_items: Array[Dictionary] = []
+var _fx_mesh: SphereMesh
+var _fx_mats: Dictionary = {}
 
 # Stato partita e regole World Aquatics
 var _state: GameState = GameState.TITLE
@@ -1755,24 +1757,37 @@ func _update_excl_panel(team: int, lbl: Label, bar: ProgressBar) -> void:
 		bar.value = 0.0
 
 func _spawn_burst(pos: Vector3, count: int, col: Color, spd: float, radius: float) -> void:
-	for i in range(count):
+	var c := mini(count, 10)
+	for i in range(c):
 		var v := Vector3(randf_range(-1, 1), randf_range(0.35, 1.25), randf_range(-1, 1)).normalized() * randf_range(spd * 0.35, spd)
-		_spawn_single_fx(pos, v, col, randf_range(0.32, 0.62), radius * randf_range(0.75, 1.3))
+		_spawn_single_fx(pos, v, col, randf_range(0.28, 0.50), radius * randf_range(0.75, 1.25))
 
 func _spawn_single_fx(pos: Vector3, vel: Vector3, col: Color, life: float, radius: float) -> void:
+	if _fx_items.size() > 36:
+		return
+	if _fx_mesh == null:
+		_fx_mesh = SphereMesh.new()
+		_fx_mesh.radius = 1.0
+		_fx_mesh.height = 2.0
+		_fx_mesh.radial_segments = 6
+		_fx_mesh.rings = 4
+	var key := col.to_html(false)
+	var mat: StandardMaterial3D
+	if _fx_mats.has(key):
+		mat = _fx_mats[key]
+	else:
+		mat = StandardMaterial3D.new()
+		mat.albedo_color = col
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_fx_mats[key] = mat
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = radius; sm.height = radius * 2.0
-	mi.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 0.8
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.mesh = _fx_mesh
 	mi.material_override = mat
 	mi.position = pos
+	mi.scale = Vector3.ONE * radius
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	_fx_items.append({"node": mi, "vel": vel, "life": life, "max_life": life})
+	_fx_items.append({"node": mi, "vel": vel, "life": life, "max_life": life, "r": radius})
 
 func _update_fx(delta: float) -> void:
 	for i in range(_fx_items.size() - 1, -1, -1):
@@ -1784,7 +1799,7 @@ func _update_fx(delta: float) -> void:
 		var t: float = it["life"] / it["max_life"]
 		it["vel"].y -= 7.5 * delta
 		mi.position += it["vel"] * delta
-		mi.scale = Vector3.ONE * t
+		mi.scale = Vector3.ONE * (float(it["r"]) * t)
 
 class OverlayCanvas extends Node2D:
 	var main: Node3D
