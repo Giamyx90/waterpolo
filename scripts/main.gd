@@ -161,33 +161,70 @@ func _setup_anthem_player() -> void:
 	_anthem_player.bus = "Master"
 	add_child(_anthem_player)
 
-func _play_national_anthem(style: String) -> void:
+func _play_national_anthem(code: String) -> void:
 	if _anthem_player == null:
 		return
-	# Breve fanfara/inno olimpico sintetizzato PCM 16-bit (funziona ovunque su WebGL2/mobile!)
+	# Frequenze reali + durate/ritmo riconoscibili per ciascuna Nazionale (16-bit PCM)
+	const C4 := 261.63; const D4 := 293.66; const Eb4 := 311.13; const E4 := 329.63
+	const F4 := 349.23; const Fs4 := 369.99; const G4 := 392.00; const Ab4 := 415.30
+	const A4 := 440.00; const Bb4 := 466.16; const B4 := 493.88; const C5 := 523.25
+	const D5 := 587.33; const E5 := 659.25; const F5 := 698.46; const G5 := 783.99
+
 	var melodies := {
-		"IT": [261.6, 329.6, 392.0, 392.0, 440.0, 392.0, 329.6, 293.7, 329.6, 392.0, 523.3],
-		"EU": [293.7, 293.7, 329.6, 392.0, 392.0, 329.6, 293.7, 261.6, 293.7, 329.6, 392.0],
-		"SL": [261.6, 293.7, 349.2, 392.0, 440.0, 392.0, 349.2, 329.6, 293.7, 349.2, 392.0],
-		"US": [261.6, 329.6, 392.0, 523.3, 493.9, 440.0, 392.0, 329.6, 392.0, 440.0, 523.3],
-		"JP": [293.7, 329.6, 392.0, 440.0, 523.3, 440.0, 392.0, 329.6, 293.7, 329.6, 392.0],
+		# Inno di Mameli ("Fratelli d'Italia...")
+		"ITA": [[C4,0.28],[D4,0.14],[E4,0.28],[F4,0.28],[G4,0.42],[E4,0.14],[F4,0.28],[D4,0.28],[E4,0.56],[C4,0.28],[G4,0.28],[G4,0.28],[A4,0.28],[G4,0.28],[F4,0.28],[E4,0.56]],
+		# Himnusz (Ungheria)
+		"HUN": [[Bb4,0.50],[A4,0.25],[G4,0.25],[F4,0.50],[G4,0.50],[A4,0.50],[Bb4,0.50],[C5,0.75],[Bb4,0.25],[A4,0.50],[G4,0.50],[F4,0.75]],
+		# Marcha Real (Spagna)
+		"ESP": [[G4,0.42],[D5,0.28],[B4,0.28],[G4,0.28],[C5,0.42],[A4,0.28],[Fs4,0.28],[D4,0.42],[G4,0.28],[A4,0.28],[B4,0.28],[C5,0.28],[D5,0.56]],
+		# Boze pravde (Serbia)
+		"SRB": [[G4,0.36],[G4,0.36],[A4,0.36],[G4,0.36],[F4,0.36],[E4,0.36],[D4,0.56],[E4,0.36],[F4,0.36],[G4,0.36],[F4,0.36],[E4,0.70]],
+		# Lijepa nasa (Croazia)
+		"CRO": [[C4,0.45],[E4,0.45],[G4,0.60],[F4,0.25],[E4,0.45],[D4,0.45],[C4,0.45],[D4,0.45],[E4,0.65]],
+		# Ymnos is tin Eleftherian (Grecia)
+		"GRE": [[F4,0.30],[F4,0.30],[G4,0.30],[A4,0.45],[A4,0.30],[G4,0.30],[F4,0.30],[E4,0.45],[D4,0.30],[E4,0.30],[F4,0.60]],
+		# Oj, svijetla majska zoro (Montenegro)
+		"MNE": [[G4,0.38],[A4,0.38],[B4,0.38],[C5,0.52],[B4,0.38],[A4,0.38],[G4,0.52],[F4,0.38],[E4,0.38],[G4,0.62]],
+		# Star-Spangled Banner ("Oh, say can you see...")
+		"USA": [[G4,0.30],[E4,0.16],[C4,0.42],[E4,0.42],[G4,0.42],[C5,0.82],[E5,0.30],[D5,0.16],[C5,0.42],[E4,0.42],[Fs4,0.42],[G4,0.82]],
+		# La Marseillaise ("Allons enfants de la Patrie...")
+		"FRA": [[D4,0.22],[G4,0.36],[G4,0.24],[A4,0.36],[A4,0.24],[D5,0.48],[B4,0.22],[G4,0.22],[G4,0.22],[B4,0.22],[G4,0.22],[E4,0.48],[C5,0.52],[A4,0.24],[Fs4,0.24],[G4,0.68]],
+		# Wilhelmus (Olanda)
+		"NED": [[D4,0.36],[G4,0.36],[G4,0.36],[A4,0.22],[B4,0.22],[C5,0.22],[A4,0.22],[B4,0.44],[A4,0.36],[G4,0.36],[G4,0.36],[Fs4,0.36],[E4,0.36],[G4,0.62]],
+		# Das Lied der Deutschen (Germania)
+		"GER": [[C4,0.56],[D4,0.24],[E4,0.40],[D4,0.40],[F4,0.40],[E4,0.40],[D4,0.24],[B4,0.24],[C5,0.42],[G4,0.42],[F4,0.42],[E4,0.42],[D4,0.62]],
+		# Advance Australia Fair
+		"AUS": [[G4,0.28],[C4,0.42],[G4,0.28],[C4,0.42],[E4,0.42],[G4,0.56],[E4,0.28],[F4,0.28],[G4,0.28],[A4,0.42],[G4,0.28],[E4,0.42],[D4,0.62]],
+		# Kimigayo (Giappone)
+		"JPN": [[D4,0.58],[C4,0.58],[D4,0.58],[E4,0.58],[G4,0.58],[E4,0.58],[D4,0.92],[E4,0.58],[G4,0.58],[A4,0.88]],
+		# Hino Nacional Brasileiro
+		"BRA": [[C4,0.26],[F4,0.34],[E4,0.18],[F4,0.26],[G4,0.34],[A4,0.18],[A4,0.26],[G4,0.26],[F4,0.26],[E4,0.26],[D4,0.34],[C4,0.26],[G4,0.52]],
+		# O Canada
+		"CAN": [[A4,0.56],[C5,0.40],[C5,0.22],[F4,0.72],[G4,0.36],[A4,0.36],[Bb4,0.36],[C5,0.36],[D5,0.36],[G4,0.78]],
+		# March of the Volunteers (Cina)
+		"CHN": [[G4,0.28],[C5,0.42],[C5,0.28],[C5,0.42],[E5,0.28],[G5,0.28],[E5,0.28],[C5,0.56],[D5,0.28],[D5,0.28],[E5,0.28],[D5,0.28],[C5,0.62]],
 	}
-	var notes: Array = melodies.get(style, melodies["EU"])
+	var notes: Array = melodies.get(code, melodies["ITA"])
 	var sample_rate := 22050
-	var note_dur := 0.36
-	var total_samples := int(notes.size() * note_dur * sample_rate)
+	var total_sec := 0.0
+	for n in notes:
+		total_sec += float(n[1])
+	var total_samples := int(total_sec * sample_rate)
 	var data := PackedByteArray()
 	data.resize(total_samples * 2)
 	var idx := 0
 	for n in notes:
-		var freq: float = float(n)
-		var n_samples := int(note_dur * sample_rate)
+		var freq: float = float(n[0])
+		var dur: float = float(n[1])
+		var n_samples := int(dur * sample_rate)
 		for i in range(n_samples):
+			if idx + 1 >= data.size():
+				break
 			var t := float(i) / float(sample_rate)
-			var env := clampf(t / 0.03, 0.0, 1.0) * clampf((note_dur - t) / 0.08, 0.0, 1.0)
-			# Timbro tipo ottoni / organo da stadio
-			var sig := sin(TAU * freq * t) * 0.55 + sin(TAU * freq * 2.0 * t) * 0.28 + sin(TAU * freq * 0.5 * t) * 0.22
-			var v := int(clampf(sig * env * 0.42, -1.0, 1.0) * 32767.0)
+			var env := clampf(t / 0.025, 0.0, 1.0) * clampf((dur - t) / 0.065, 0.0, 1.0)
+			# Timbro tipo banda di ottoni olimpica
+			var sig := sin(TAU * freq * t) * 0.52 + sin(TAU * freq * 2.0 * t) * 0.28 + sin(TAU * freq * 3.0 * t) * 0.12 + sin(TAU * freq * 0.5 * t) * 0.18
+			var v := int(clampf(sig * env * 0.40, -1.0, 1.0) * 32767.0)
 			data[idx] = v & 0xFF
 			data[idx + 1] = (v >> 8) & 0xFF
 			idx += 2
@@ -699,7 +736,7 @@ func _start_new_match() -> void:
 	_setup_anthem_lineup()
 	_anthem_phase = 0
 	var ta: Dictionary = GameConstants.NATIONAL_TEAMS[_player_nation_idx]
-	_play_national_anthem(String(ta["anthem"]))
+	_play_national_anthem(String(ta["code"]))
 	_set_state(GameState.ANTHEM)
 
 func _setup_anthem_lineup() -> void:
@@ -1048,7 +1085,7 @@ func _process(delta: float) -> void:
 					_anthem_phase = 1
 					_state_timer = 4.2
 					var tb: Dictionary = GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]
-					_play_national_anthem(String(tb["anthem"]))
+					_play_national_anthem(String(tb["code"]))
 				else:
 					_start_quarter_one()
 		GameState.QUARTER_START:
