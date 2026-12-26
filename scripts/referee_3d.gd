@@ -1,16 +1,30 @@
 class_name Referee3D
 extends Node3D
 
-var deck_z: float = -9.1
+var deck_z: float = -11.2
 var look_dir: float = 1.0 # +1 guarda verso +Z (piscina), -1 guarda verso -Z
 
 var _model: Node3D
 var _skeleton: Skeleton3D
+var _idx_uarm_l: int = -1
 var _idx_uarm_r: int = -1
+var _idx_thigh_l: int = -1
+var _idx_thigh_r: int = -1
+var _idx_calf_l: int = -1
+var _idx_calf_r: int = -1
+
+var _rest_uarm_l: Quaternion = Quaternion.IDENTITY
 var _rest_uarm_r: Quaternion = Quaternion.IDENTITY
+var _rest_thigh_l: Quaternion = Quaternion.IDENTITY
+var _rest_thigh_r: Quaternion = Quaternion.IDENTITY
+var _rest_calf_l: Quaternion = Quaternion.IDENTITY
+var _rest_calf_r: Quaternion = Quaternion.IDENTITY
+
 var _card_mesh: MeshInstance3D
-var _flag_mesh: MeshInstance3D
 var _signal_timer: float = 0.0
+var _signal_mode: String = "none" # "foul", "exclusion", "penalty", "goal"
+var _signal_dir_x: float = 1.0
+var _walk_phase: float = 0.0
 var _time: float = 0.0
 
 func setup(p_z: float, p_look_dir: float, athlete_scene: PackedScene) -> void:
@@ -23,7 +37,6 @@ func setup(p_z: float, p_look_dir: float, athlete_scene: PackedScene) -> void:
 	_model.rotation.y = 0.0 if look_dir > 0.0 else PI
 	add_child(_model)
 
-	# Pelle naturale (viso/braccia/mani), poi vestito completo da arbitro olimpico!
 	var skin_mat := StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.86, 0.67, 0.52)
 	skin_mat.roughness = 0.50
@@ -43,37 +56,37 @@ func setup(p_z: float, p_look_dir: float, athlete_scene: PackedScene) -> void:
 
 	_skeleton = _find_skeleton(_model)
 	if _skeleton != null:
+		_idx_uarm_l = _skeleton.find_bone("upperarm_l")
 		_idx_uarm_r = _skeleton.find_bone("upperarm_r")
-		if _idx_uarm_r >= 0:
-			_rest_uarm_r = _skeleton.get_bone_rest(_idx_uarm_r).basis.get_rotation_quaternion()
+		_idx_thigh_l = _skeleton.find_bone("thigh_l")
+		_idx_thigh_r = _skeleton.find_bone("thigh_r")
+		_idx_calf_l = _skeleton.find_bone("calf_l")
+		_idx_calf_r = _skeleton.find_bone("calf_r")
+
+		if _idx_uarm_l >= 0: _rest_uarm_l = _skeleton.get_bone_rest(_idx_uarm_l).basis.get_rotation_quaternion()
+		if _idx_uarm_r >= 0: _rest_uarm_r = _skeleton.get_bone_rest(_idx_uarm_r).basis.get_rotation_quaternion()
+		if _idx_thigh_l >= 0: _rest_thigh_l = _skeleton.get_bone_rest(_idx_thigh_l).basis.get_rotation_quaternion()
+		if _idx_thigh_r >= 0: _rest_thigh_r = _skeleton.get_bone_rest(_idx_thigh_r).basis.get_rotation_quaternion()
+		if _idx_calf_l >= 0: _rest_calf_l = _skeleton.get_bone_rest(_idx_calf_l).basis.get_rotation_quaternion()
+		if _idx_calf_r >= 0: _rest_calf_r = _skeleton.get_bone_rest(_idx_calf_r).basis.get_rotation_quaternion()
 
 		_attach_uniform(white_mat, navy_mat, shoe_mat)
 
+		# Cartellino giallo/rosso (solo per ammonizione/espulsione)
 		var attach := BoneAttachment3D.new()
 		attach.bone_name = "hand_r"
 		_skeleton.add_child(attach)
-
-		_flag_mesh = MeshInstance3D.new()
-		var fbox := BoxMesh.new()
-		fbox.size = Vector3(0.04, 0.38, 0.38)
-		_flag_mesh.mesh = fbox
-		_flag_mesh.material_override = white_mat
-		_flag_mesh.position = Vector3(0.0, 0.22, 0.0)
-		_flag_mesh.visible = false
-		_flag_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		attach.add_child(_flag_mesh)
-
 		_card_mesh = MeshInstance3D.new()
 		var cbox := BoxMesh.new()
-		cbox.size = Vector3(0.20, 0.28, 0.03)
+		cbox.size = Vector3(0.18, 0.26, 0.025)
 		_card_mesh.mesh = cbox
-		_card_mesh.position = Vector3(0.0, 0.24, 0.08)
+		_card_mesh.position = Vector3(0.0, 0.22, 0.06)
 		_card_mesh.visible = false
 		_card_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		attach.add_child(_card_mesh)
 
 func _attach_uniform(white_mat: Material, navy_mat: Material, shoe_mat: Material) -> void:
-	# Polo bianca olimpica sul busto
+	# Polo bianca World Aquatics con colletto navy, maniche corte e fischietto Fox 40
 	if _skeleton.find_bone("spine_02") >= 0:
 		var torso_att := BoneAttachment3D.new()
 		torso_att.bone_name = "spine_02"
@@ -82,112 +95,96 @@ func _attach_uniform(white_mat: Material, navy_mat: Material, shoe_mat: Material
 		var shirt := MeshInstance3D.new()
 		var sc := CylinderMesh.new()
 		sc.top_radius = 0.225; sc.bottom_radius = 0.20; sc.height = 0.48; sc.radial_segments = 14
-		shirt.mesh = sc
-		shirt.material_override = white_mat
-		shirt.position = Vector3(0.0, 0.08, 0.0)
-		shirt.scale = Vector3(1.12, 1.0, 0.78)
+		shirt.mesh = sc; shirt.material_override = white_mat
+		shirt.position = Vector3(0.0, 0.08, 0.0); shirt.scale = Vector3(1.12, 1.0, 0.78)
 		shirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		torso_att.add_child(shirt)
 
-		# Colletto e cordino fischietto blu navy
 		var collar := MeshInstance3D.new()
 		var cc := CylinderMesh.new()
 		cc.top_radius = 0.13; cc.bottom_radius = 0.16; cc.height = 0.08; cc.radial_segments = 12
-		collar.mesh = cc
-		collar.material_override = navy_mat
+		collar.mesh = cc; collar.material_override = navy_mat
 		collar.position = Vector3(0.0, 0.31, 0.0)
 		collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		torso_att.add_child(collar)
 
-		# Maniche corte bianche
 		for sx in [-0.24, 0.24]:
 			var sleeve := MeshInstance3D.new()
 			var sl := CylinderMesh.new()
 			sl.top_radius = 0.09; sl.bottom_radius = 0.082; sl.height = 0.18; sl.radial_segments = 10
-			sleeve.mesh = sl
-			sleeve.material_override = white_mat
-			sleeve.position = Vector3(sx, 0.22, 0.0)
-			sleeve.rotation.z = PI * 0.5
+			sleeve.mesh = sl; sleeve.material_override = white_mat
+			sleeve.position = Vector3(sx, 0.22, 0.0); sleeve.rotation.z = PI * 0.5
 			sleeve.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			torso_att.add_child(sleeve)
 
-		# Fischietto argentato sul petto
 		var whistle := MeshInstance3D.new()
-		var wb := BoxMesh.new()
-		wb.size = Vector3(0.055, 0.04, 0.045)
+		var wb := BoxMesh.new(); wb.size = Vector3(0.055, 0.04, 0.045)
 		whistle.mesh = wb
 		var wmat := StandardMaterial3D.new()
-		wmat.albedo_color = Color(0.86, 0.88, 0.92)
-		wmat.metallic = 0.85; wmat.roughness = 0.18
-		whistle.material_override = wmat
-		whistle.position = Vector3(0.0, 0.14, 0.175)
+		wmat.albedo_color = Color(0.86, 0.88, 0.92); wmat.metallic = 0.85; wmat.roughness = 0.18
+		whistle.material_override = wmat; whistle.position = Vector3(0.0, 0.14, 0.175)
 		whistle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		torso_att.add_child(whistle)
 
-	# Pantaloni lunghi / Bermuda blu navy
+	# Cuffia radio arbitro internazionale sulla testa
+	if _skeleton.find_bone("Head") >= 0:
+		var hatt := BoneAttachment3D.new()
+		hatt.bone_name = "Head"
+		_skeleton.add_child(hatt)
+		var ear := MeshInstance3D.new()
+		var ec := CylinderMesh.new()
+		ec.top_radius = 0.04; ec.bottom_radius = 0.04; ec.height = 0.03; ec.radial_segments = 8
+		ear.mesh = ec; ear.material_override = navy_mat
+		ear.position = Vector3(0.14, 0.08, 0.0); ear.rotation.z = PI * 0.5
+		ear.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hatt.add_child(ear)
+
+	# Pantaloni/bermuda blu navy
 	if _skeleton.find_bone("pelvis") >= 0:
 		var hip_att := BoneAttachment3D.new()
 		hip_att.bone_name = "pelvis"
 		_skeleton.add_child(hip_att)
-
 		var waist := MeshInstance3D.new()
 		var wc := CylinderMesh.new()
 		wc.top_radius = 0.21; wc.bottom_radius = 0.20; wc.height = 0.24; wc.radial_segments = 14
-		waist.mesh = wc
-		waist.material_override = navy_mat
-		waist.position = Vector3(0.0, -0.02, 0.0)
-		waist.scale = Vector3(1.10, 1.0, 0.82)
+		waist.mesh = wc; waist.material_override = navy_mat
+		waist.position = Vector3(0.0, -0.02, 0.0); waist.scale = Vector3(1.10, 1.0, 0.82)
 		waist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hip_att.add_child(waist)
 
 	for pair in [["thigh_l", "calf_l"], ["thigh_r", "calf_r"]]:
 		var tb := String(pair[0])
 		if _skeleton.find_bone(tb) >= 0:
-			var tatt := BoneAttachment3D.new()
-			tatt.bone_name = tb
-			_skeleton.add_child(tatt)
+			var tatt := BoneAttachment3D.new(); tatt.bone_name = tb; _skeleton.add_child(tatt)
 			var pant := MeshInstance3D.new()
 			var pc := CylinderMesh.new()
 			pc.top_radius = 0.115; pc.bottom_radius = 0.095; pc.height = 0.44; pc.radial_segments = 10
-			pant.mesh = pc
-			pant.material_override = navy_mat
-			pant.position = Vector3(0.0, 0.18, 0.0)
+			pant.mesh = pc; pant.material_override = navy_mat; pant.position = Vector3(0.0, 0.18, 0.0)
 			pant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tatt.add_child(pant)
-
 		var cb := String(pair[1])
 		if _skeleton.find_bone(cb) >= 0:
-			var catt := BoneAttachment3D.new()
-			catt.bone_name = cb
-			_skeleton.add_child(catt)
+			var catt := BoneAttachment3D.new(); catt.bone_name = cb; _skeleton.add_child(catt)
 			var shin := MeshInstance3D.new()
 			var shc := CylinderMesh.new()
 			shc.top_radius = 0.09; shc.bottom_radius = 0.07; shc.height = 0.42; shc.radial_segments = 10
-			shin.mesh = shc
-			shin.material_override = navy_mat
-			shin.position = Vector3(0.0, 0.19, 0.0)
+			shin.mesh = shc; shin.material_override = navy_mat; shin.position = Vector3(0.0, 0.19, 0.0)
 			shin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			catt.add_child(shin)
 
 	# Scarpe bianche da piscina
 	for fb in ["foot_l", "foot_r"]:
 		if _skeleton.find_bone(fb) >= 0:
-			var fatt := BoneAttachment3D.new()
-			fatt.bone_name = fb
-			_skeleton.add_child(fatt)
+			var fatt := BoneAttachment3D.new(); fatt.bone_name = fb; _skeleton.add_child(fatt)
 			var shoe := MeshInstance3D.new()
-			var shb := BoxMesh.new()
-			shb.size = Vector3(0.13, 0.09, 0.28)
-			shoe.mesh = shb
-			shoe.material_override = shoe_mat
-			shoe.position = Vector3(0.0, 0.02, 0.07)
+			var shb := BoxMesh.new(); shb.size = Vector3(0.13, 0.09, 0.28)
+			shoe.mesh = shb; shoe.material_override = shoe_mat; shoe.position = Vector3(0.0, 0.02, 0.07)
 			shoe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			fatt.add_child(shoe)
 
 func signal_foul(card_type: int = 0) -> void:
-	_signal_timer = 2.2
-	if _flag_mesh != null:
-		_flag_mesh.visible = (card_type == 0)
+	_signal_timer = 2.0
+	_signal_mode = "exclusion" if card_type > 0 else "foul"
 	if _card_mesh != null:
 		if card_type > 0:
 			var cm := StandardMaterial3D.new()
@@ -200,26 +197,59 @@ func signal_foul(card_type: int = 0) -> void:
 
 func signal_goal() -> void:
 	_signal_timer = 1.9
-	if _flag_mesh != null: _flag_mesh.visible = true
+	_signal_mode = "goal"
 	if _card_mesh != null: _card_mesh.visible = false
+
+func _apply_arm(idx: int, rest_q: Quaternion, world_euler: Vector3) -> void:
+	if idx >= 0:
+		_skeleton.set_bone_pose_rotation(idx, Quaternion.from_euler(world_euler) * rest_q)
 
 func tick(delta: float, ball_x: float) -> void:
 	_time += delta
-	var tx := clampf(ball_x, -11.0, 11.0)
-	var old_x := position.x
-	position.x = lerpf(position.x, tx, minf(1.0, delta * 3.6))
-	var moving := absf(position.x - old_x) > 0.015
-	_model.position.y = absf(sin(_time * 8.0)) * (0.04 if moving else 0.0)
+	var tx := clampf(ball_x, -12.0, 12.0)
+	var dx := tx - position.x
+	var step := dx * minf(1.0, delta * 3.8)
+	position.x += step
+	var moving := absf(dx) > 0.22
+	if moving:
+		_walk_phase += delta * 7.5
+		_signal_dir_x = 1.0 if dx > 0.0 else -1.0
 
-	if _signal_timer > 0.0:
-		_signal_timer -= delta
-		if _skeleton != null and _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(-2.6, 0.0, 0.25 + sin(_time * 12.0) * 0.15)))
-		if _signal_timer <= 0.0:
-			if _flag_mesh != null: _flag_mesh.visible = false
-			if _card_mesh != null: _card_mesh.visible = false
-			if _skeleton != null and _idx_uarm_r >= 0:
-				_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r)
+	# Camminata naturale lungo il bordo vasca (niente effetto statua che scivola!)
+	var leg_swing := sin(_walk_phase) * (0.42 if moving else 0.0)
+	_model.position.y = absf(sin(_walk_phase)) * (0.035 if moving else 0.0)
+	if _skeleton != null:
+		if _idx_thigh_l >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_thigh_l, _rest_thigh_l * Quaternion.from_euler(Vector3(-leg_swing, 0.0, 0.0)))
+		if _idx_thigh_r >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(leg_swing, 0.0, 0.0)))
+		if _idx_calf_l >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_calf_l, _rest_calf_l * Quaternion.from_euler(Vector3(maxf(0.0, leg_swing) * 0.55, 0.0, 0.0)))
+		if _idx_calf_r >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_calf_r, _rest_calf_r * Quaternion.from_euler(Vector3(maxf(0.0, -leg_swing) * 0.55, 0.0, 0.0)))
+
+		if _signal_timer > 0.0:
+			_signal_timer -= delta
+			if _signal_mode == "goal":
+				# Segnale ufficiale goal: braccio puntato verso il centro vasca!
+				_apply_arm(_idx_uarm_r, _rest_uarm_r, Vector3(-1.35, 0.0, -0.35))
+				_apply_arm(_idx_uarm_l, _rest_uarm_l, Vector3(0.0, 0.0, 1.05))
+			elif _signal_mode == "exclusion":
+				# Segnale espulsione: braccio alzato con cartellino + altro braccio verso il pozzetto!
+				_apply_arm(_idx_uarm_r, _rest_uarm_r, Vector3(-2.55, 0.0, -0.20))
+				_apply_arm(_idx_uarm_l, _rest_uarm_l, Vector3(-1.25, 0.0, 0.85))
+			else:
+				# Segnale fallo ordinario: braccio teso in direzione d'attacco!
+				_apply_arm(_idx_uarm_r, _rest_uarm_r, Vector3(-1.45, 0.0, -0.25))
+				_apply_arm(_idx_uarm_l, _rest_uarm_l, Vector3(-0.35, 0.0, 0.95))
+			if _signal_timer <= 0.0:
+				_signal_mode = "none"
+				if _card_mesh != null: _card_mesh.visible = false
+		else:
+			# Braccia lungo i fianchi con leggera oscillazione da camminata
+			var arm_s := leg_swing * 0.55
+			_apply_arm(_idx_uarm_l, _rest_uarm_l, Vector3(arm_s, 0.0, 1.10))
+			_apply_arm(_idx_uarm_r, _rest_uarm_r, Vector3(-arm_s, 0.0, -1.10))
 
 func _paint_referee(node: Node, mat_skin: Material) -> void:
 	if node is MeshInstance3D:
