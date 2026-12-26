@@ -29,32 +29,38 @@ var exclusion_timer: float = 0.0
 var offside_timer: float = 0.0
 var is_offside_warn: bool = false
 var goal_dive_timer: float = 0.0
+var is_backstroke: bool = false
+var is_replay_override: bool = false
 
 var _model_root: Node3D
 var _skeleton: Skeleton3D
-var is_backstroke: bool = false
-var is_replay_override: bool = false
 var _idx_head: int = -1
 var _idx_spine2: int = -1
 var _idx_uarm_l: int = -1
 var _idx_larm_l: int = -1
 var _idx_uarm_r: int = -1
 var _idx_larm_r: int = -1
+var _idx_thigh_l: int = -1
+var _idx_thigh_r: int = -1
 
 var _selection_ring: MeshInstance3D
 var _offside_ring: MeshInstance3D
 var _wake_ring: MeshInstance3D
+var _wake_v_left: MeshInstance3D
+var _wake_v_right: MeshInstance3D
+var _foam_puffs: Array[MeshInstance3D] = []
 var _card_mesh: MeshInstance3D
 var _card_timer: float = 0.0
 var _wake_time: float = 0.0
 
-# Pose base salvate per animazione procedurale pulita
 var _rest_uarm_l: Quaternion = Quaternion.IDENTITY
 var _rest_larm_l: Quaternion = Quaternion.IDENTITY
 var _rest_uarm_r: Quaternion = Quaternion.IDENTITY
 var _rest_larm_r: Quaternion = Quaternion.IDENTITY
 var _rest_head: Quaternion = Quaternion.IDENTITY
 var _rest_spine2: Quaternion = Quaternion.IDENTITY
+var _rest_thigh_l: Quaternion = Quaternion.IDENTITY
+var _rest_thigh_r: Quaternion = Quaternion.IDENTITY
 
 func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_scene: PackedScene, p_captain: bool = false) -> void:
 	team = p_team
@@ -71,7 +77,7 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	_model_root.scale = Vector3(1.06, 1.06, 1.06)
 	add_child(_model_root)
 
-	# Pelle umana naturale distinta per ogni atleta (zero manichini!)
+	# Pelle umana naturale distinta per ogni atleta
 	var skin_tones := [
 		Color(0.89, 0.70, 0.55),
 		Color(0.82, 0.61, 0.46),
@@ -80,10 +86,9 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	]
 	var mat_skin := StandardMaterial3D.new()
 	mat_skin.albedo_color = skin_tones[(number + team * 2) % skin_tones.size()]
-	mat_skin.roughness = 0.54
+	mat_skin.roughness = 0.50
 	_apply_human_materials(_model_root, mat_skin)
 
-	# Trova lo scheletro reale per animazione di NUOTO VERO + calottina incollata alla testa!
 	_skeleton = _find_skeleton(_model_root)
 	if _skeleton != null:
 		_idx_head = _skeleton.find_bone("Head")
@@ -92,6 +97,8 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 		_idx_larm_l = _skeleton.find_bone("lowerarm_l")
 		_idx_uarm_r = _skeleton.find_bone("upperarm_r")
 		_idx_larm_r = _skeleton.find_bone("lowerarm_r")
+		_idx_thigh_l = _skeleton.find_bone("thigh_l")
+		_idx_thigh_r = _skeleton.find_bone("thigh_r")
 
 		if _idx_head >= 0: _rest_head = _skeleton.get_bone_rest(_idx_head).basis.get_rotation_quaternion()
 		if _idx_spine2 >= 0: _rest_spine2 = _skeleton.get_bone_rest(_idx_spine2).basis.get_rotation_quaternion()
@@ -99,23 +106,24 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 		if _idx_larm_l >= 0: _rest_larm_l = _skeleton.get_bone_rest(_idx_larm_l).basis.get_rotation_quaternion()
 		if _idx_uarm_r >= 0: _rest_uarm_r = _skeleton.get_bone_rest(_idx_uarm_r).basis.get_rotation_quaternion()
 		if _idx_larm_r >= 0: _rest_larm_r = _skeleton.get_bone_rest(_idx_larm_r).basis.get_rotation_quaternion()
+		if _idx_thigh_l >= 0: _rest_thigh_l = _skeleton.get_bone_rest(_idx_thigh_l).basis.get_rotation_quaternion()
+		if _idx_thigh_r >= 0: _rest_thigh_r = _skeleton.get_bone_rest(_idx_thigh_r).basis.get_rotation_quaternion()
 
 		_attach_water_polo_cap()
+		_attach_swimsuit()
 
-	# Indicatori sobri stile trasmissione TV (niente anelli neon esagerati)
-	_selection_ring = _make_ring(0.70, 0.78, Color(1.0, 0.90, 0.22, 0.78))
-	_selection_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.05, 0.0)
+	# Indicatori sobri da trasmissione TV
+	_selection_ring = _make_ring(0.72, 0.80, Color(1.0, 0.90, 0.22, 0.72))
+	_selection_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.06, 0.0)
 	_selection_ring.visible = false
 	add_child(_selection_ring)
 
-	_offside_ring = _make_ring(0.86, 0.98, Color(0.98, 0.22, 0.22, 0.85))
-	_offside_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.06, 0.0)
+	_offside_ring = _make_ring(0.86, 0.98, Color(0.98, 0.22, 0.22, 0.82))
+	_offside_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.07, 0.0)
 	_offside_ring.visible = false
 	add_child(_offside_ring)
 
-	_wake_ring = _make_ring(0.46, 0.56, Color(0.90, 0.97, 1.0, 0.36))
-	_wake_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.03, 0.0)
-	add_child(_wake_ring)
+	_build_water_wake()
 
 	_card_mesh = MeshInstance3D.new()
 	var cbox := BoxMesh.new()
@@ -125,6 +133,113 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	_card_mesh.visible = false
 	add_child(_card_mesh)
 
+func _build_water_wake() -> void:
+	# Onda circolare di base
+	_wake_ring = _make_ring(0.46, 0.56, Color(0.92, 0.98, 1.0, 0.42))
+	_wake_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.04, 0.0)
+	add_child(_wake_ring)
+
+	# Scia a V bianca sulla superficie dell'acqua dietro chi nuota
+	var foam_mat := StandardMaterial3D.new()
+	foam_mat.albedo_color = Color(0.93, 0.98, 1.0, 0.62)
+	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	for side in [-1.0, 1.0]:
+		var blade := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.025, 1.45)
+		blade.mesh = bm
+		blade.material_override = foam_mat
+		blade.position = Vector3(side * 0.42, -GameConstants.SWIMMER_Y + 0.055, -0.78)
+		blade.rotation.y = side * -0.40
+		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(blade)
+		if side < 0.0:
+			_wake_v_left = blade
+		else:
+			_wake_v_right = blade
+
+	# Schiumetta bianca leggera attorno alle spalle/braccia
+	var puff_mesh := SphereMesh.new()
+	puff_mesh.radius = 0.16
+	puff_mesh.height = 0.08
+	puff_mesh.radial_segments = 8
+	puff_mesh.rings = 4
+	for i in range(4):
+		var puff := MeshInstance3D.new()
+		puff.mesh = puff_mesh
+		puff.material_override = foam_mat
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		puff.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.05, 0.0)
+		add_child(puff)
+		_foam_puffs.append(puff)
+
+func _attach_swimsuit() -> void:
+	if _skeleton == null:
+		return
+	if _skeleton.find_bone("pelvis") < 0:
+		return
+	var attach := BoneAttachment3D.new()
+	attach.bone_name = "pelvis"
+	_skeleton.add_child(attach)
+
+	var suit_col := Color(0.04, 0.36, 0.90) if team == 0 else Color(0.86, 0.11, 0.12)
+	var stripe_col := Color(0.96, 0.98, 1.0) if team == 0 else Color(0.14, 0.08, 0.10)
+	if role == "GK":
+		suit_col = Color(0.12, 0.14, 0.18)
+		stripe_col = GameConstants.GOLD
+
+	var suit_mat := StandardMaterial3D.new()
+	suit_mat.albedo_color = suit_col
+	suit_mat.roughness = 0.38
+
+	var stripe_mat := StandardMaterial3D.new()
+	stripe_mat.albedo_color = stripe_col
+	stripe_mat.roughness = 0.34
+
+	# Fascia costume/slip aderente sui fianchi
+	var brief := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.21
+	cyl.bottom_radius = 0.20
+	cyl.height = 0.26
+	cyl.radial_segments = 14
+	brief.mesh = cyl
+	brief.material_override = suit_mat
+	brief.position = Vector3(0.0, -0.02, 0.0)
+	brief.scale = Vector3(1.08, 1.0, 0.80)
+	brief.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	attach.add_child(brief)
+
+	# Elastico vita colorato
+	var band := MeshInstance3D.new()
+	var bc := CylinderMesh.new()
+	bc.top_radius = 0.215
+	bc.bottom_radius = 0.215
+	bc.height = 0.045
+	bc.radial_segments = 14
+	band.mesh = bc
+	band.material_override = stripe_mat
+	band.position = Vector3(0.0, 0.095, 0.0)
+	band.scale = Vector3(1.08, 1.0, 0.80)
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	attach.add_child(band)
+
+	# Gambe del costume (boxer/slip sportivo da pallanuoto)
+	for lx in [-0.115, 0.115]:
+		var leg := MeshInstance3D.new()
+		var lc := CylinderMesh.new()
+		lc.top_radius = 0.118
+		lc.bottom_radius = 0.110
+		lc.height = 0.16
+		lc.radial_segments = 10
+		leg.mesh = lc
+		leg.material_override = suit_mat
+		leg.position = Vector3(lx, -0.15, 0.0)
+		leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		attach.add_child(leg)
+
 func _attach_water_polo_cap() -> void:
 	if _skeleton == null or _idx_head < 0:
 		return
@@ -132,10 +247,6 @@ func _attach_water_polo_cap() -> void:
 	attach.bone_name = "Head"
 	_skeleton.add_child(attach)
 
-	# Colori autentici calottine olimpiche:
-	# Portieri = ROSSO intenso con numero/paraorecchie oro
-	# Azzurri = BLU/AZZURRO vivido con paraorecchie bianchi
-	# Sharks = BIANCO/ROSSO o NERO/ROSSO ben visibili in acqua
 	var cap_col := Color(0.04, 0.42, 0.98) if team == 0 else Color(0.95, 0.14, 0.14)
 	var ear_col := Color(0.98, 0.99, 1.0) if team == 0 else Color(0.12, 0.08, 0.10)
 	if role == "GK":
@@ -145,13 +256,10 @@ func _attach_water_polo_cap() -> void:
 	var cap_mat := StandardMaterial3D.new()
 	cap_mat.albedo_color = cap_col
 	cap_mat.roughness = 0.22
-	cap_mat.metallic = 0.05
-
 	var ear_mat := StandardMaterial3D.new()
 	ear_mat.albedo_color = ear_col
 	ear_mat.roughness = 0.30
 
-	# Calotta aderente sopra la testa
 	var cap := MeshInstance3D.new()
 	var cs := SphereMesh.new()
 	cs.radius = 0.155
@@ -164,7 +272,6 @@ func _attach_water_polo_cap() -> void:
 	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	attach.add_child(cap)
 
-	# Banda centrale stile calottina professionale
 	var stripe := MeshInstance3D.new()
 	var sb := BoxMesh.new()
 	sb.size = Vector3(0.06, 0.05, 0.29)
@@ -174,7 +281,6 @@ func _attach_water_polo_cap() -> void:
 	stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	attach.add_child(stripe)
 
-	# Paraorecchie rigidi da pallanuoto ai due lati della testa
 	for sx in [-0.145, 0.145]:
 		var ear := MeshInstance3D.new()
 		var ec := CylinderMesh.new()
@@ -189,7 +295,6 @@ func _attach_water_polo_cap() -> void:
 		ear.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		attach.add_child(ear)
 
-	# Numero giocatore stampato su entrambi i lati della calottina
 	for side_dir in [-1.0, 1.0]:
 		var lbl := Label3D.new()
 		lbl.text = str(number)
@@ -202,7 +307,6 @@ func _attach_water_polo_cap() -> void:
 		lbl.rotation.y = side_dir * PI * 0.5
 		attach.add_child(lbl)
 
-	# Occhialini realistici
 	var gog := MeshInstance3D.new()
 	var gb := BoxMesh.new()
 	gb.size = Vector3(0.22, 0.058, 0.055)
@@ -219,9 +323,7 @@ func _attach_water_polo_cap() -> void:
 func show_card(is_red: bool, duration: float = 2.0) -> void:
 	var cm := StandardMaterial3D.new()
 	cm.albedo_color = Color(0.98, 0.14, 0.14) if is_red else Color(1.0, 0.88, 0.10)
-	cm.emission_enabled = true
-	cm.emission = cm.albedo_color
-	cm.emission_energy_multiplier = 0.8
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_card_mesh.material_override = cm
 	_card_mesh.visible = true
 	_card_timer = duration
@@ -244,7 +346,7 @@ func reset_to_pos(pos: Vector3, face_dir: Vector3) -> void:
 func tick_visual(delta: float, _special_ready: bool) -> void:
 	_wake_time += delta
 	var spd := Vector2(velocity.x, velocity.z).length()
-	swim_phase += delta * (3.2 + spd * 1.95)
+	swim_phase += delta * (2.6 + spd * 1.15)
 
 	if _card_timer > 0.0:
 		_card_timer -= delta
@@ -260,32 +362,28 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 	var target_yaw := atan2(facing.x, facing.z)
 	_model_root.rotation.y = lerp_angle(_model_root.rotation.y, target_yaw, minf(1.0, delta * 12.0))
 
-	# POSTURA DA NUOTO REALE (ben sopra il pelo dell'acqua!):
-	# - Quando nuota in avanti: stile libero alto a testa alta (testa, spalle e braccia fuori!)
-	# - Quando arretra in difesa (is_backstroke): dorso alto guardando sempre la palla!
-	# - Quando ha la palla o fa il portiere: assetto verticale a bicicletta (eggbeater)!
+	# Postura fluida da pallanuoto (senza inclinazioni rigide innaturali!)
 	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.75 and (not has_ball) and role != "GK"
 	var target_pitch := 0.04
-	var float_y := 0.02
+	var float_y := 0.06
 	if is_excluded or is_fouled_out:
 		target_pitch = 0.0
 		_model_root.position.y = 0.96
 	elif is_swimming:
 		if is_backstroke:
-			target_pitch = -0.82 # dorso alto!
-			float_y = 0.24
+			target_pitch = -0.26 # dorso alto elegante
+			float_y = 0.14
 		else:
-			target_pitch = 0.96 # stile libero alto testa fuori!
-			float_y = 0.22
-		_model_root.position.y = float_y + sin(_wake_time * 4.5 + number) * 0.04
+			target_pitch = 0.52 # stile libero alto testa fuori
+			float_y = 0.14
+		_model_root.position.y = float_y + sin(_wake_time * 4.5 + number) * 0.045
 	else:
-		target_pitch = 0.12 if spd > 0.5 else 0.04
-		_model_root.position.y = 0.06 + sin(_wake_time * 4.0 + number) * 0.035
+		target_pitch = 0.10 if spd > 0.5 else 0.03
+		_model_root.position.y = 0.05 + sin(_wake_time * 3.8 + number) * 0.03
 
 	if not is_replay_override:
-		_model_root.rotation.x = lerpf(_model_root.rotation.x, target_pitch - throw_anim * 0.25, minf(1.0, delta * 8.0))
+		_model_root.rotation.x = lerpf(_model_root.rotation.x, target_pitch - throw_anim * 0.22, minf(1.0, delta * 8.0))
 
-	# ANIMAZIONE SCHELETRICA DI NUOTO (bracciate alternate stile libero / tiro pallanuoto!)
 	_animate_swim_skeleton(is_swimming, spd)
 
 	_selection_ring.visible = is_selected and not is_excluded and not is_fouled_out
@@ -298,70 +396,103 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 		var os := 1.0 + sin(_wake_time * 16.0) * 0.12
 		_offside_ring.scale = Vector3(os, 1.0, os)
 
-	_wake_ring.visible = not is_excluded and not is_fouled_out
-	if _wake_ring.visible:
-		var ws := 0.85 + fmod(_wake_time * (0.9 + spd * 0.22) + number * 0.3, 0.85)
+	# Movimento visibile dell'acqua e schiumetta attorno al nuotatore
+	var active_in_water := not is_excluded and not is_fouled_out
+	_wake_ring.visible = active_in_water
+	if active_in_water:
+		var ws := 0.85 + fmod(_wake_time * (0.95 + spd * 0.24) + number * 0.3, 0.90)
 		_wake_ring.scale = Vector3(ws, 1.0, ws)
 
-func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
-	if _skeleton == null:
-		return
-	if is_excluded or is_fouled_out:
+	var show_wake := active_in_water and spd > 0.9
+	_wake_v_left.visible = show_wake
+	_wake_v_right.visible = show_wake
+	if show_wake:
+		var wyaw := target_yaw
+		var wlen := clampf(0.65 + spd * 0.16, 0.7, 1.65)
+		var back := Vector3(-sin(wyaw), 0.0, -cos(wyaw))
+		var right := Vector3(cos(wyaw), 0.0, -sin(wyaw))
+		var base_y := -GameConstants.SWIMMER_Y + 0.055
+		_wake_v_left.position = back * (0.48 + wlen * 0.4) - right * (0.38 + sin(_wake_time * 10.0) * 0.05) + Vector3(0, base_y, 0)
+		_wake_v_left.rotation.y = wyaw + 0.42
+		_wake_v_left.scale = Vector3(1.0, 1.0, wlen)
+
+		_wake_v_right.position = back * (0.48 + wlen * 0.4) + right * (0.38 + sin(_wake_time * 10.0 + 1.0) * 0.05) + Vector3(0, base_y, 0)
+		_wake_v_right.rotation.y = wyaw - 0.42
+		_wake_v_right.scale = Vector3(1.0, 1.0, wlen)
+
+	# Schiumetta bianca prodotta dalle bracciate
+	for i in range(_foam_puffs.size()):
+		var puff := _foam_puffs[i]
+		puff.visible = active_in_water
+		if active_in_water:
+			var ang := target_yaw + float(i) * (TAU / float(_foam_puffs.size())) + _wake_time * (1.2 + spd * 0.4)
+			var dist := 0.42 + fmod(_wake_time * 0.75 + float(i) * 0.25, 0.55) * (1.0 if spd > 0.9 else 0.45)
+			var sc := (0.65 + (0.95 - dist) * 0.8) * (1.15 if spd > 0.9 else 0.65)
+			puff.position = Vector3(sin(ang) * dist, -GameConstants.SWIMMER_Y + 0.05, cos(ang) * dist)
+			puff.scale = Vector3(sc, sc * 0.5, sc)
+
+func _animate_swim_skeleton(is_swimming: bool, spd: float) -> void:
+	if _skeleton == null or is_excluded or is_fouled_out:
 		return
 
 	if role == "GK":
-		# Portiere: entrambe le braccia alzate pronte a parare!
-		var wave := sin(_wake_time * 5.0) * 0.18
+		var wave := sin(_wake_time * 4.8) * 0.16
 		var dive := sin(goal_dive_timer * 8.0) * 0.55 if goal_dive_timer > 0.0 else 0.0
 		if _idx_uarm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(-0.3, 0.0, -1.95 + wave - dive)))
+			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(-0.25, 0.0, -1.65 + wave - dive)))
 		if _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(-0.3, 0.0, 1.95 - wave + dive)))
+			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(-0.25, 0.0, 1.65 - wave + dive)))
 		if _idx_larm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.0, 0.0, -0.35)))
+			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.0, 0.0, -0.25)))
 		if _idx_larm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.0, 0.0, 0.35)))
+			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.0, 0.0, 0.25)))
 		return
 
+	# Battere gambe fluido sott'acqua (flutter kick)
+	var kick := sin(swim_phase * 2.2) * (0.32 if spd > 0.7 else 0.12)
+	if _idx_thigh_l >= 0:
+		_skeleton.set_bone_pose_rotation(_idx_thigh_l, _rest_thigh_l * Quaternion.from_euler(Vector3(kick, 0.0, 0.0)))
+	if _idx_thigh_r >= 0:
+		_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(-kick, 0.0, 0.0)))
+
 	if is_swimming:
-		# VERO STILE LIBERO ALTO o DORSO ALTO!
-		var stroke_dir := -1.0 if is_backstroke else 1.0
-		var s_l := swim_phase * stroke_dir
-		var s_r := (swim_phase + PI) * stroke_dir
-		var roll := sin(swim_phase) * 0.24
+		# Movimento bracciata naturale (senza effetto manichino/ali a T-pose!)
+		var dir_sign := -1.0 if is_backstroke else 1.0
+		var s_l := sin(swim_phase) * 0.95 * dir_sign
+		var s_r := sin(swim_phase + PI) * 0.95 * dir_sign
+		var lift_l := maxf(0.0, cos(swim_phase)) * 0.65
+		var lift_r := maxf(0.0, cos(swim_phase + PI)) * 0.65
+		var roll := sin(swim_phase) * 0.18
+
 		if _idx_spine2 >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(-0.14 * stroke_dir, roll, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(0.0, roll, 0.0)))
 		if _idx_head >= 0:
-			var head_pitch := 0.52 if is_backstroke else -0.78
-			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(head_pitch, -roll * 0.5, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(0.28 if is_backstroke else -0.44, -roll * 0.5, 0.0)))
+		# Abbassa le braccia dalla T-pose (-1.05 / +1.05 in Z) e fa bracciata pulita avanti-indietro!
 		if _idx_uarm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(s_l, 0.0, -0.35)))
+			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(s_l, 0.0, -1.05 + lift_l)))
 		if _idx_larm_l >= 0:
-			var bend_l := maxf(0.0, sin(s_l)) * 0.65
-			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(bend_l, 0.0, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.35 + lift_l * 0.55, 0.0, 0.0)))
 		if _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(s_r, 0.0, 0.35)))
+			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(s_r, 0.0, 1.05 - lift_r)))
 		if _idx_larm_r >= 0:
-			var bend_r := maxf(0.0, sin(s_r)) * 0.65
-			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(bend_r, 0.0, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.35 + lift_r * 0.55, 0.0, 0.0)))
 	else:
-		# EGGBEATER (assetto a bicicletta in acqua): braccio sinistro sostiene, destro alza per il tiro!
-		var scull := sin(_wake_time * 6.5 + number) * 0.22
-		var cock := 0.0
-		if has_ball:
-			cock = -2.15 - charge_ratio * 0.45 + throw_anim * 1.4
+		# Assetto verticale a bicicletta (eggbeater): braccio sinistro appoggia, destro alza il tiro!
+		var scull := sin(_wake_time * 5.2 + number) * 0.18
+		var raise_r := -1.85 - charge_ratio * 0.35 + throw_anim * 1.15 if has_ball else -scull
 		if _idx_spine2 >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(0.0, scull * 0.25, 0.0)))
 		if _idx_head >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head)
 		if _idx_uarm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(scull, 0.0, -0.65)))
+			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(scull, 0.0, -1.10)))
 		if _idx_larm_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.45, 0.0, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.42, 0.0, 0.0)))
 		if _idx_uarm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(cock if has_ball else -scull, 0.0, 0.65)))
+			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(raise_r, 0.0, 1.10 if not has_ball else 0.45)))
 		if _idx_larm_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.65 if has_ball else 0.35, 0.0, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.55 if has_ball else 0.35, 0.0, 0.0)))
 
 func _apply_human_materials(node: Node, mat_skin: Material) -> void:
 	if node is MeshInstance3D:
@@ -386,7 +517,7 @@ func _make_ring(inner_r: float, outer_r: float, col: Color) -> MeshInstance3D:
 	var tm := TorusMesh.new()
 	tm.inner_radius = inner_r
 	tm.outer_radius = outer_r
-	tm.rings = 24
+	tm.rings = 20
 	tm.ring_segments = 6
 	mi.mesh = tm
 	var mat := StandardMaterial3D.new()
