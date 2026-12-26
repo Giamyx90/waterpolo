@@ -1,0 +1,8 @@
+# Godot 4+ cache and generated files
+.godot/
+*.tmp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
