@@ -160,14 +160,14 @@ func _setup_world() -> void:
 	add_child(_ball)
 	_ball.reset_center()
 
-	# Due arbitri 3D reali a bordo vasca (lontano e vicino)
+	# Due arbitri 3D reali a bordo vasca (sul deck esterno alla vasca 32x20m)
 	_ref_far = Referee3D.new()
 	add_child(_ref_far)
-	_ref_far.setup(-9.35, 1.0, _athlete_scene)
+	_ref_far.setup(-11.2, 1.0, _athlete_scene)
 
 	_ref_near = Referee3D.new()
 	add_child(_ref_near)
-	_ref_near.setup(9.35, -1.0, _athlete_scene)
+	_ref_near.setup(11.2, -1.0, _athlete_scene)
 
 	# Linea di mira 3D per Tiro Libero / Carica Tiro
 	_aim_line = MeshInstance3D.new()

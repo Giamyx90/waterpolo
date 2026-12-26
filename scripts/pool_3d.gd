@@ -66,7 +66,7 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.68
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = false
 
@@ -88,49 +88,45 @@ func _build_environment() -> void:
 	add_child(fill)
 
 func _build_basin() -> void:
+	# Vasca olimpica reale 32m x 20m (piu' grande del campo di gioco 26m x 16m!)
+	var bw := GameConstants.BASIN_HALF_W * 2.0
+	var bh := GameConstants.BASIN_HALF_H * 2.0
 	var tile_mat := StandardMaterial3D.new()
 	tile_mat.albedo_color = Color(0.08, 0.48, 0.74)
 	if ResourceLoader.exists("res://assets/water/textureWater.png"):
 		tile_mat.albedo_texture = load("res://assets/water/textureWater.png")
-		tile_mat.uv1_scale = Vector3(14.0, 9.0, 1.0)
+		tile_mat.uv1_scale = Vector3(16.0, 10.0, 1.0)
 	tile_mat.roughness = 0.35
 
-	var floor_mesh := _make_box(Vector3(26.0, 0.4, 16.0), Vector3(0.0, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false)
-	add_child(floor_mesh)
+	add_child(_make_box(Vector3(bw, 0.4, bh), Vector3(0.0, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false))
 
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.18, 0.62, 0.84)
 	wall_mat.roughness = 0.28
+	# 4 pareti esterne della vera vasca (totalmente lontane dalle porte!)
+	add_child(_make_box(Vector3(bw + 0.6, GameConstants.POOL_DEPTH + 0.3, 0.4), Vector3(0.0, -GameConstants.POOL_DEPTH * 0.5, -GameConstants.BASIN_HALF_H - 0.2), wall_mat, false))
+	add_child(_make_box(Vector3(bw + 0.6, GameConstants.POOL_DEPTH + 0.3, 0.4), Vector3(0.0, -GameConstants.POOL_DEPTH * 0.5, GameConstants.BASIN_HALF_H + 0.2), wall_mat, false))
+	add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, bh + 0.8), Vector3(-GameConstants.BASIN_HALF_W - 0.2, -GameConstants.POOL_DEPTH * 0.5, 0.0), wall_mat, false))
+	add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, bh + 0.8), Vector3(GameConstants.BASIN_HALF_W + 0.2, -GameConstants.POOL_DEPTH * 0.5, 0.0), wall_mat, false))
 
-	# 4 pareti interne della vasca (pareti di fondo aperte dietro le porte!)
-	var end_side_len := 8.2 - GameConstants.GOAL_HALF_W
-	var end_side_z := GameConstants.GOAL_HALF_W + end_side_len * 0.5
-	add_child(_make_box(Vector3(26.6, GameConstants.POOL_DEPTH + 0.3, 0.4), Vector3(0.0, -GameConstants.POOL_DEPTH * 0.5, -8.2), wall_mat, false))
-	add_child(_make_box(Vector3(26.6, GameConstants.POOL_DEPTH + 0.3, 0.4), Vector3(0.0, -GameConstants.POOL_DEPTH * 0.5, 8.2), wall_mat, false))
-	for sx in [-13.2, 13.2]:
-		add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, end_side_len), Vector3(sx, -GameConstants.POOL_DEPTH * 0.5, -end_side_z), wall_mat, false))
-		add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, end_side_len), Vector3(sx, -GameConstants.POOL_DEPTH * 0.5, end_side_z), wall_mat, false))
-	# Prolungamento vasca dietro la linea di porta (acqua aperta fin dentro la rete!)
-	add_child(_make_box(Vector3(1.8, 0.4, GameConstants.GOAL_HALF_W * 2.0 + 0.4), Vector3(-13.8, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false))
-	add_child(_make_box(Vector3(1.8, 0.4, GameConstants.GOAL_HALF_W * 2.0 + 0.4), Vector3(13.8, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false))
-
-	# Corsie blu scure sul fondo
+	# Corsie blu scure sul fondo della vasca olimpica
 	var lane_mat := StandardMaterial3D.new()
 	lane_mat.albedo_color = Color(0.02, 0.16, 0.36)
-	for z_off in [-5.0, -2.5, 0.0, 2.5, 5.0]:
-		add_child(_make_box(Vector3(23.6, 0.04, 0.28), Vector3(0.0, -GameConstants.POOL_DEPTH + 0.02, z_off), lane_mat, false))
+	for z_off in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+		add_child(_make_box(Vector3(28.0, 0.04, 0.28), Vector3(0.0, -GameConstants.POOL_DEPTH + 0.02, z_off), lane_mat, false))
 
 func _build_water() -> void:
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(26.0, 16.0)
-	pm.subdivide_width = 24
-	pm.subdivide_depth = 14
+	pm.size = Vector2(GameConstants.BASIN_HALF_W * 2.0, GameConstants.BASIN_HALF_H * 2.0)
+	pm.subdivide_width = 26
+	pm.subdivide_depth = 16
 
 	water_mesh = MeshInstance3D.new()
 	water_mesh.mesh = pm
 	water_mesh.position = Vector3(0.0, 0.0, 0.0)
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/water.gdshader")
+	sm.set_shader_parameter("pool_half_size", Vector2(GameConstants.BASIN_HALF_W, GameConstants.BASIN_HALF_H))
 	water_mesh.material_override = sm
 	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water_mesh)
@@ -140,48 +136,41 @@ func _build_deck_and_stadium() -> void:
 	deck_mat.albedo_color = Color(0.76, 0.81, 0.86)
 	deck_mat.roughness = 0.72
 
-	# Bordo piscina piastrellato (aperto dentro le porte: NESSUN gradino davanti o dentro la rete!)
-	add_child(_make_box(Vector3(38.0, 0.35, 5.5), Vector3(0.0, -0.02, -10.85), deck_mat))
-	add_child(_make_box(Vector3(38.0, 0.35, 5.5), Vector3(0.0, -0.02, 10.85), deck_mat))
-	var deck_side_len := 8.5 - GameConstants.GOAL_HALF_W
-	var deck_side_z := GameConstants.GOAL_HALF_W + deck_side_len * 0.5
-	for sx in [-16.1, 16.1]:
-		add_child(_make_box(Vector3(6.0, 0.35, deck_side_len), Vector3(sx, -0.02, -deck_side_z), deck_mat))
-		add_child(_make_box(Vector3(6.0, 0.35, deck_side_len), Vector3(sx, -0.02, deck_side_z), deck_mat))
-	# Deck dietro la rete della porta (lasciando libero x in [-14.4, 14.4])
-	add_child(_make_box(Vector3(4.6, 0.35, GameConstants.GOAL_HALF_W * 2.0 + 0.2), Vector3(-16.8, -0.02, 0.0), deck_mat))
-	add_child(_make_box(Vector3(4.6, 0.35, GameConstants.GOAL_HALF_W * 2.0 + 0.2), Vector3(16.8, -0.02, 0.0), deck_mat))
+	var bw := GameConstants.BASIN_HALF_W
+	var bh := GameConstants.BASIN_HALF_H
 
-	# Bordo in marmo bianco attorno alla vasca (interrotto sulla bocca della porta!)
+	# Bordo piscina piastrellato esterno alla vasca 32x20m (zero gradini dentro le porte!)
+	add_child(_make_box(Vector3(44.0, 0.35, 5.2), Vector3(0.0, -0.02, -bh - 2.6), deck_mat))
+	add_child(_make_box(Vector3(44.0, 0.35, 5.2), Vector3(0.0, -0.02, bh + 2.6), deck_mat))
+	add_child(_make_box(Vector3(5.6, 0.35, bh * 2.0 + 0.4), Vector3(-bw - 2.8, -0.02, 0.0), deck_mat))
+	add_child(_make_box(Vector3(5.6, 0.35, bh * 2.0 + 0.4), Vector3(bw + 2.8, -0.02, 0.0), deck_mat))
+
+	# Bordo in marmo bianco perimetrale alla vasca 32x20m
 	var coping_mat := StandardMaterial3D.new()
 	coping_mat.albedo_color = Color(0.92, 0.94, 0.96)
 	coping_mat.roughness = 0.42
-	add_child(_make_box(Vector3(27.0, 0.14, 0.55), Vector3(0.0, 0.18, -8.25), coping_mat))
-	add_child(_make_box(Vector3(27.0, 0.14, 0.55), Vector3(0.0, 0.18, 8.25), coping_mat))
-	for sx in [-13.25, 13.25]:
-		add_child(_make_box(Vector3(0.55, 0.14, deck_side_len), Vector3(sx, 0.18, -deck_side_z), coping_mat))
-		add_child(_make_box(Vector3(0.55, 0.14, deck_side_len), Vector3(sx, 0.18, deck_side_z), coping_mat))
+	add_child(_make_box(Vector3(bw * 2.0 + 1.1, 0.14, 0.55), Vector3(0.0, 0.18, -bh - 0.25), coping_mat))
+	add_child(_make_box(Vector3(bw * 2.0 + 1.1, 0.14, 0.55), Vector3(0.0, 0.18, bh + 0.25), coping_mat))
+	add_child(_make_box(Vector3(0.55, 0.14, bh * 2.0 + 0.6), Vector3(-bw - 0.25, 0.18, 0.0), coping_mat))
+	add_child(_make_box(Vector3(0.55, 0.14, bh * 2.0 + 0.6), Vector3(bw + 0.25, 0.18, 0.0), coping_mat))
 
-	# Pozzetti espulsioni REALI IN ACQUA negli angoli della vasca (delimitati da corda galleggiante!)
+	# Pozzetti espulsioni World Aquatics: IN ACQUA tra la corsia esterna (z=-8.0) e il bordo piscina (z=-10.0)!
 	var blue_box := StandardMaterial3D.new()
-	blue_box.albedo_color = Color(0.09, 0.52, 0.96, 0.34)
+	blue_box.albedo_color = Color(0.09, 0.52, 0.96, 0.38)
 	blue_box.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	add_child(_make_box(Vector3(2.8, 0.03, 1.8), Vector3(-11.4, 0.09, -6.95), blue_box, false))
-	var blue_rope := StandardMaterial3D.new()
-	blue_rope.albedo_color = GameConstants.BLUE_MAIN
-	add_child(_make_box(Vector3(2.8, 0.09, 0.10), Vector3(-11.4, 0.09, -6.05), blue_rope, false))
-	add_child(_make_box(Vector3(0.10, 0.09, 1.8), Vector3(-10.0, 0.09, -6.95), blue_rope, false))
-
+	add_child(_make_box(Vector3(2.8, 0.03, 1.9), Vector3(-11.6, 0.09, -9.0), blue_box, false))
 	var red_box := StandardMaterial3D.new()
-	red_box.albedo_color = Color(0.92, 0.20, 0.20, 0.34)
+	red_box.albedo_color = Color(0.92, 0.20, 0.20, 0.38)
 	red_box.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	add_child(_make_box(Vector3(2.8, 0.03, 1.8), Vector3(11.4, 0.09, -6.95), red_box, false))
-	var red_rope := StandardMaterial3D.new()
-	red_rope.albedo_color = GameConstants.RED_MAIN
-	add_child(_make_box(Vector3(2.8, 0.09, 0.10), Vector3(11.4, 0.09, -6.05), red_rope, false))
-	add_child(_make_box(Vector3(0.10, 0.09, 1.8), Vector3(10.0, 0.09, -6.95), red_rope, false))
+	add_child(_make_box(Vector3(2.8, 0.03, 1.9), Vector3(11.6, 0.09, -9.0), red_box, false))
 
-	# Tribune olimpiche sul lato lontano
+	# Cordino rosso a 2m dall'angolo che delimita ufficialmente il pozzetto di rientro!
+	var mark_red := StandardMaterial3D.new()
+	mark_red.albedo_color = Color(0.95, 0.16, 0.16)
+	add_child(_make_box(Vector3(0.12, 0.10, 2.0), Vector3(-10.2, 0.09, -9.0), mark_red, false))
+	add_child(_make_box(Vector3(0.12, 0.10, 2.0), Vector3(10.2, 0.09, -9.0), mark_red, false))
+
+	# Tribune olimpiche dietro il bordo superiore (z < -15.2)
 	var conc_mat := StandardMaterial3D.new()
 	conc_mat.albedo_color = Color(0.24, 0.30, 0.38)
 	conc_mat.roughness = 0.85
@@ -195,12 +184,12 @@ func _build_deck_and_stadium() -> void:
 	]
 	for step in range(5):
 		var y := 0.7 + step * 1.05
-		var z := -14.2 - step * 1.65
-		add_child(_make_box(Vector3(38.0, 0.95, 1.65), Vector3(0.0, y, z), conc_mat))
+		var z := -16.0 - step * 1.65
+		add_child(_make_box(Vector3(44.0, 0.95, 1.65), Vector3(0.0, y, z), conc_mat))
 		var sm := StandardMaterial3D.new()
 		sm.albedo_color = seat_cols[step % seat_cols.size()]
 		sm.roughness = 0.55
-		add_child(_make_box(Vector3(36.0, 0.18, 1.1), Vector3(0.0, y + 0.52, z + 0.1), sm, false))
+		add_child(_make_box(Vector3(42.0, 0.18, 1.1), Vector3(0.0, y + 0.52, z + 0.1), sm, false))
 
 	# Pubblico olimpico animato sugli spalti (2 soli MultiMeshInstance3D -> 60fps WebGL2!)
 	_crowd_node = Node3D.new()
@@ -225,16 +214,16 @@ func _build_deck_and_stadium() -> void:
 	]
 	for step in range(5):
 		var by := 1.62 + step * 1.05
-		var bz := -14.2 - step * 1.65
-		var sx := -17.0
-		while sx <= 17.0:
-			if randf() < 0.84:
+		var bz := -16.0 - step * 1.65
+		var sx := -19.5
+		while sx <= 19.5:
+			if randf() < 0.85:
 				var jx := sx + randf_range(-0.18, 0.18)
 				body_pos.append(Vector3(jx, by, bz))
 				body_cols.append(fan_jerseys[randi() % fan_jerseys.size()])
 				head_pos.append(Vector3(jx, by + 0.48, bz))
 				head_cols.append(fan_skins[randi() % fan_skins.size()])
-			sx += 1.02
+			sx += 1.04
 
 	var bmm := MultiMesh.new()
 	bmm.transform_format = MultiMesh.TRANSFORM_3D
@@ -274,93 +263,93 @@ func _build_deck_and_stadium() -> void:
 	hmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_crowd_node.add_child(hmmi)
 
-	# Muro pubblicitario stile campionato mondiale a bordo vasca lontano
+	# Muro LED bordo campo lontano
 	var banner_mat := StandardMaterial3D.new()
 	banner_mat.albedo_color = Color(0.04, 0.18, 0.38)
 	banner_mat.roughness = 0.3
-	add_child(_make_box(Vector3(34.0, 0.95, 0.25), Vector3(0.0, 0.55, -13.1), banner_mat))
+	add_child(_make_box(Vector3(40.0, 0.95, 0.25), Vector3(0.0, 0.55, -15.0), banner_mat))
 
 	var led_mat := StandardMaterial3D.new()
 	led_mat.albedo_color = GameConstants.GOLD
 	led_mat.emission_enabled = true
 	led_mat.emission = GameConstants.GOLD
 	led_mat.emission_energy_multiplier = 1.4
-	add_child(_make_box(Vector3(34.0, 0.12, 0.28), Vector3(0.0, 1.04, -13.08), led_mat, false))
+	add_child(_make_box(Vector3(40.0, 0.12, 0.28), Vector3(0.0, 1.04, -14.98), led_mat, false))
 
 	# 4 torri faro olimpiche
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.albedo_color = Color(0.32, 0.36, 0.42)
-	pole_mat.metallic = 0.65
-	pole_mat.roughness = 0.35
-
+	pole_mat.metallic = 0.65; pole_mat.roughness = 0.35
 	var lamp_mat := StandardMaterial3D.new()
 	lamp_mat.albedo_color = Color(1.0, 0.98, 0.92)
-	lamp_mat.emission_enabled = true
-	lamp_mat.emission = Color(1.0, 0.96, 0.88)
-	lamp_mat.emission_energy_multiplier = 3.2
-
-	for ppos in [Vector3(-17.5, 0, -13.5), Vector3(17.5, 0, -13.5), Vector3(-17.5, 0, 12.2), Vector3(17.5, 0, 12.2)]:
-		add_child(_make_box(Vector3(0.42, 12.5, 0.42), Vector3(ppos.x, 6.25, ppos.z), pole_mat))
-		add_child(_make_box(Vector3(3.4, 0.85, 0.55), Vector3(ppos.x, 12.4, ppos.z), lamp_mat, false))
+	lamp_mat.emission_enabled = true; lamp_mat.emission = Color(1.0, 0.96, 0.88); lamp_mat.emission_energy_multiplier = 3.2
+	for ppos in [Vector3(-20.0, 0, -15.2), Vector3(20.0, 0, -15.2), Vector3(-20.0, 0, 14.0), Vector3(20.0, 0, 14.0)]:
+		add_child(_make_box(Vector3(0.42, 13.0, 0.42), Vector3(ppos.x, 6.5, ppos.z), pole_mat))
+		add_child(_make_box(Vector3(3.4, 0.85, 0.55), Vector3(ppos.x, 12.9, ppos.z), lamp_mat, false))
 
 func _build_markings_and_buoys() -> void:
-	var red_mat := StandardMaterial3D.new()
-	red_mat.albedo_color = Color(0.95, 0.16, 0.16)
-	var yellow_mat := StandardMaterial3D.new()
-	yellow_mat.albedo_color = Color(1.0, 0.86, 0.12)
-	var white_mat := StandardMaterial3D.new()
-	white_mat.albedo_color = Color(0.96, 0.98, 1.0)
-	var blue_mat := StandardMaterial3D.new()
-	blue_mat.albedo_color = Color(0.10, 0.48, 0.95)
+	var red_mat := StandardMaterial3D.new(); red_mat.albedo_color = Color(0.95, 0.16, 0.16)
+	var yellow_mat := StandardMaterial3D.new(); yellow_mat.albedo_color = Color(1.0, 0.86, 0.12)
+	var white_mat := StandardMaterial3D.new(); white_mat.albedo_color = Color(0.96, 0.98, 1.0)
+	var green_mat := StandardMaterial3D.new(); green_mat.albedo_color = Color(0.10, 0.72, 0.36)
 
-	# Coni segnacampo regolamentari (2m rosso, 5m giallo, meta campo bianco)
+	# Coni ufficiali World Aquatics a bordo vasca (bianco=porta/centro, rosso=2m e 5m rigore, giallo=6m!)
 	var marks := [
+		[-13.0, white_mat],
+		[13.0, white_mat],
 		[-13.0 + GameConstants.TWO_M_DIST, red_mat],
 		[13.0 - GameConstants.TWO_M_DIST, red_mat],
-		[-13.0 + GameConstants.FIVE_M_DIST, yellow_mat],
-		[13.0 - GameConstants.FIVE_M_DIST, yellow_mat],
+		[-13.0 + GameConstants.FIVE_M_DIST, red_mat],
+		[13.0 - GameConstants.FIVE_M_DIST, red_mat],
+		[-13.0 + 5.6, yellow_mat],
+		[13.0 - 5.6, yellow_mat],
 		[0.0, white_mat],
 	]
 	for m in marks:
 		var mx: float = m[0]
 		var mat: StandardMaterial3D = m[1]
-		add_child(_make_box(Vector3(0.28, 0.36, 0.28), Vector3(mx, 0.38, -8.38), mat))
-		add_child(_make_box(Vector3(0.28, 0.36, 0.28), Vector3(mx, 0.38, 8.38), mat))
-		# Linea sottile sulla superficie dell'acqua
+		add_child(_make_box(Vector3(0.28, 0.38, 0.28), Vector3(mx, 0.42, -GameConstants.BASIN_HALF_H - 0.35), mat))
+		add_child(_make_box(Vector3(0.28, 0.38, 0.28), Vector3(mx, 0.42, GameConstants.BASIN_HALF_H + 0.35), mat))
 		var line_m := StandardMaterial3D.new()
-		line_m.albedo_color = Color(mat.albedo_color.r, mat.albedo_color.g, mat.albedo_color.b, 0.55)
+		line_m.albedo_color = Color(mat.albedo_color.r, mat.albedo_color.g, mat.albedo_color.b, 0.48)
 		line_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		add_child(_make_box(Vector3(0.08, 0.02, 16.0), Vector3(mx, 0.08, 0.0), line_m, false))
 
-	# Boe galleggianti raggruppate in un UNICO MultiMeshInstance3D (1 draw call -> 60fps WebGL2!)
+	# Boe galleggianti ufficiali World Aquatics (z = ±8.0, SEPARANO il campo dal corridoio pozzetto!)
+	# 0–2m = ROSSO, 2–6m = GIALLO, 6m–meta' campo = VERDE!
 	var buoy_positions: Array[Vector3] = []
 	var buoy_colors: Array[Color] = []
-	var x := -12.6
-	var idx := 0
-	while x <= 12.6:
+	var x := -13.0
+	while x <= 13.0:
 		var dist_edge := 13.0 - absf(x)
-		var bc := Color(0.96, 0.98, 1.0)
-		if dist_edge < GameConstants.TWO_M_DIST:
-			bc = Color(0.95, 0.16, 0.16) if idx % 2 == 0 else Color(0.96, 0.98, 1.0)
-		elif dist_edge < GameConstants.FIVE_M_DIST:
-			bc = Color(1.0, 0.86, 0.12) if idx % 2 == 0 else Color(0.10, 0.48, 0.95)
-		else:
-			bc = Color(0.10, 0.48, 0.95) if idx % 2 == 0 else Color(0.96, 0.98, 1.0)
-		buoy_positions.append(Vector3(x, 0.04, -7.85))
+		var bc := Color(0.10, 0.72, 0.36) # Verde 6m-metà campo
+		if dist_edge <= 0.4 or absf(x) < 0.35:
+			bc = Color(0.96, 0.98, 1.0) # Bianco linea porta / centro
+		elif dist_edge <= GameConstants.TWO_M_DIST:
+			bc = Color(0.95, 0.16, 0.16) # Rosso 0-2m
+		elif dist_edge <= 5.6:
+			bc = Color(1.0, 0.86, 0.12) # Giallo 2-6m
+		buoy_positions.append(Vector3(x, 0.06, -8.0))
 		buoy_colors.append(bc)
-		buoy_positions.append(Vector3(x, 0.04, 7.85))
+		buoy_positions.append(Vector3(x, 0.06, 8.0))
 		buoy_colors.append(bc)
-		x += 0.72
-		idx += 1
+		x += 0.65
+
+	# Linee galleggianti di fondo ai lati della porta (tra campo z=±8 e pali porta z=±2.35)
+	for sx in [-13.0, 13.0]:
+		var z := GameConstants.GOAL_HALF_W + 0.3
+		while z <= 8.0:
+			buoy_positions.append(Vector3(sx, 0.06, -z))
+			buoy_colors.append(Color(0.96, 0.98, 1.0))
+			buoy_positions.append(Vector3(sx, 0.06, z))
+			buoy_colors.append(Color(0.96, 0.98, 1.0))
+			z += 0.68
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	var sph := SphereMesh.new()
-	sph.radius = 0.14
-	sph.height = 0.26
-	sph.radial_segments = 8
-	sph.rings = 6
+	sph.radius = 0.13; sph.height = 0.24; sph.radial_segments = 8; sph.rings = 6
 	mm.mesh = sph
 	mm.instance_count = buoy_positions.size()
 	for i in range(buoy_positions.size()):
@@ -387,22 +376,18 @@ func _create_goal(side: int) -> MeshInstance3D:
 
 	var frame_mat := StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.96, 0.98, 1.0)
-	frame_mat.roughness = 0.22
-	frame_mat.metallic = 0.2
+	frame_mat.roughness = 0.22; frame_mat.metallic = 0.2
 
-	# Pali e traversa bianchi olimpici
+	# Pali e traversa bianchi galleggianti in mezzo all'acqua!
 	add_child(_make_box(Vector3(0.16, h + 0.15, 0.16), Vector3(x_line, h * 0.5, -hw), frame_mat))
 	add_child(_make_box(Vector3(0.16, h + 0.15, 0.16), Vector3(x_line, h * 0.5, hw), frame_mat))
 	add_child(_make_box(Vector3(0.16, 0.16, hw * 2.0 + 0.16), Vector3(x_line, h, 0.0), frame_mat))
-	# Telaio posteriore
 	add_child(_make_box(Vector3(GameConstants.GOAL_DEPTH, 0.12, 0.12), Vector3((x_line + x_back) * 0.5, h, -hw), frame_mat))
 	add_child(_make_box(Vector3(GameConstants.GOAL_DEPTH, 0.12, 0.12), Vector3((x_line + x_back) * 0.5, h, hw), frame_mat))
 	add_child(_make_box(Vector3(0.12, h, 0.12), Vector3(x_back, h * 0.5, -hw), frame_mat))
 	add_child(_make_box(Vector3(0.12, h, 0.12), Vector3(x_back, h * 0.5, hw), frame_mat))
 	add_child(_make_box(Vector3(0.12, 0.12, hw * 2.0), Vector3(x_back, h, 0.0), frame_mat))
 
-	# Rete 3D vera a maglie bianche (MultiMeshInstance3D: nitida e leggerissima su WebGL2!)
-	var net_node := Node3D.new()
 	var net_bg := StandardMaterial3D.new()
 	net_bg.albedo_color = Color(0.92, 0.96, 1.0, 0.16)
 	net_bg.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -414,32 +399,24 @@ func _create_goal(side: int) -> MeshInstance3D:
 
 	var cord_transforms: Array[Transform3D] = []
 	var thick := 0.024
-	# Maglie posteriori (verticali + orizzontali)
 	for i in range(1, 13):
 		var z := lerpf(-hw, hw, float(i) / 13.0)
 		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, h, thick)), Vector3(x_back, h * 0.5, z) - net_origin))
+		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(GameConstants.GOAL_DEPTH, thick, thick)), Vector3((x_line + x_back) * 0.5, h, z) - net_origin))
 	for j in range(1, 5):
 		var y := lerpf(0.0, h, float(j) / 5.0)
 		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, thick, hw * 2.0)), Vector3(x_back, y, 0.0) - net_origin))
-	# Maglie tetto (orizzontali + laterali)
-	for i in range(1, 13):
-		var z := lerpf(-hw, hw, float(i) / 13.0)
-		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(GameConstants.GOAL_DEPTH, thick, thick)), Vector3((x_line + x_back) * 0.5, h, z) - net_origin))
+		for sz in [-hw, hw]:
+			cord_transforms.append(Transform3D(Basis.from_scale(Vector3(GameConstants.GOAL_DEPTH, thick, thick)), Vector3((x_line + x_back) * 0.5, y, sz) - net_origin))
 	for k in range(1, 5):
 		var x := lerpf(x_line, x_back, float(k) / 5.0)
 		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, thick, hw * 2.0)), Vector3(x, h, 0.0) - net_origin))
-		# Maglie laterali (sinistra e destra)
 		for sz in [-hw, hw]:
 			cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, h, thick)), Vector3(x, h * 0.5, sz) - net_origin))
-	for j in range(1, 5):
-		var y := lerpf(0.0, h, float(j) / 5.0)
-		for sz in [-hw, hw]:
-			cord_transforms.append(Transform3D(Basis.from_scale(Vector3(GameConstants.GOAL_DEPTH, thick, thick)), Vector3((x_line + x_back) * 0.5, y, sz) - net_origin))
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var unit_box := BoxMesh.new()
-	unit_box.size = Vector3.ONE
+	var unit_box := BoxMesh.new(); unit_box.size = Vector3.ONE
 	mm.mesh = unit_box
 	mm.instance_count = cord_transforms.size()
 	for ci in range(cord_transforms.size()):
@@ -453,42 +430,32 @@ func _create_goal(side: int) -> MeshInstance3D:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	net_mesh_bg.add_child(mmi)
 
-	# Compensazione posizione per effetto rete che si gonfia
 	return net_mesh_bg
 
 func _build_zone_highlights() -> void:
 	var m2 := StandardMaterial3D.new()
 	m2.albedo_color = Color(1.0, 0.18, 0.18, 0.24)
 	m2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m2.emission_enabled = true
-	m2.emission = Color(1.0, 0.18, 0.18)
-	m2.emission_energy_multiplier = 0.6
+	m2.emission_enabled = true; m2.emission = Color(1.0, 0.18, 0.18); m2.emission_energy_multiplier = 0.6
 
 	highlight_2m_left = _make_box(Vector3(GameConstants.TWO_M_DIST, 0.04, 15.8), Vector3(-13.0 + GameConstants.TWO_M_DIST * 0.5, 0.09, 0.0), m2, false)
 	highlight_2m_right = _make_box(Vector3(GameConstants.TWO_M_DIST, 0.04, 15.8), Vector3(13.0 - GameConstants.TWO_M_DIST * 0.5, 0.09, 0.0), m2, false)
-	highlight_2m_left.visible = false
-	highlight_2m_right.visible = false
-	add_child(highlight_2m_left)
-	add_child(highlight_2m_right)
+	highlight_2m_left.visible = false; highlight_2m_right.visible = false
+	add_child(highlight_2m_left); add_child(highlight_2m_right)
 
 	var m5 := StandardMaterial3D.new()
 	m5.albedo_color = Color(1.0, 0.86, 0.18, 0.18)
 	m5.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m5.emission_enabled = true
-	m5.emission = Color(1.0, 0.86, 0.18)
-	m5.emission_energy_multiplier = 0.55
+	m5.emission_enabled = true; m5.emission = Color(1.0, 0.86, 0.18); m5.emission_energy_multiplier = 0.55
 
 	highlight_5m_left = _make_box(Vector3(GameConstants.FIVE_M_DIST, 0.04, 15.8), Vector3(-13.0 + GameConstants.FIVE_M_DIST * 0.5, 0.08, 0.0), m5, false)
 	highlight_5m_right = _make_box(Vector3(GameConstants.FIVE_M_DIST, 0.04, 15.8), Vector3(13.0 - GameConstants.FIVE_M_DIST * 0.5, 0.08, 0.0), m5, false)
-	highlight_5m_left.visible = false
-	highlight_5m_right.visible = false
-	add_child(highlight_5m_left)
-	add_child(highlight_5m_right)
+	highlight_5m_left.visible = false; highlight_5m_right.visible = false
+	add_child(highlight_5m_left); add_child(highlight_5m_right)
 
 func _make_box(sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
+	var bm := BoxMesh.new(); bm.size = sz
 	mi.mesh = bm
 	mi.material_override = mat
 	mi.position = pos
