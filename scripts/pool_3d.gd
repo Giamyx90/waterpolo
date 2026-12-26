@@ -11,6 +11,8 @@ var net_right: MeshInstance3D
 
 var _ripple_left: float = 0.0
 var _ripple_right: float = 0.0
+var _crowd_node: Node3D
+var _crowd_cheer: float = 0.0
 var _time: float = 0.0
 
 func _ready() -> void:
@@ -27,6 +29,7 @@ func trigger_net_ripple(side: int) -> void:
 		_ripple_left = 1.0
 	else:
 		_ripple_right = 1.0
+	_crowd_cheer = 2.6
 
 func set_zone_highlights(h2m: int, h5m: int) -> void:
 	highlight_2m_left.visible = (h2m < 0)
@@ -42,6 +45,10 @@ func _process(delta: float) -> void:
 		net_left.scale.x = 1.0 + sin(_time * 28.0) * _ripple_left * 0.22
 	if net_right != null:
 		net_right.scale.x = 1.0 + sin(_time * 28.0) * _ripple_right * 0.22
+	_crowd_cheer = maxf(0.0, _crowd_cheer - delta)
+	if _crowd_node != null:
+		var bounce := absf(sin(_time * (12.0 if _crowd_cheer > 0.0 else 2.2))) * (0.28 if _crowd_cheer > 0.0 else 0.03)
+		_crowd_node.position.y = bounce
 
 func _build_environment() -> void:
 	var env := Environment.new()
@@ -169,6 +176,78 @@ func _build_deck_and_stadium() -> void:
 		sm.albedo_color = seat_cols[step % seat_cols.size()]
 		sm.roughness = 0.55
 		add_child(_make_box(Vector3(36.0, 0.18, 1.1), Vector3(0.0, y + 0.52, z + 0.1), sm, false))
+
+	# Pubblico olimpico animato sugli spalti (2 soli MultiMeshInstance3D -> 60fps WebGL2!)
+	_crowd_node = Node3D.new()
+	add_child(_crowd_node)
+	var body_pos: Array[Vector3] = []
+	var body_cols: Array[Color] = []
+	var head_pos: Array[Vector3] = []
+	var head_cols: Array[Color] = []
+	var fan_jerseys := [
+		Color(0.06, 0.44, 0.94),
+		Color(0.95, 0.97, 1.0),
+		Color(0.90, 0.16, 0.16),
+		Color(1.0, 0.84, 0.18),
+		Color(0.14, 0.68, 0.42),
+		Color(0.24, 0.28, 0.36),
+	]
+	var fan_skins := [
+		Color(0.90, 0.72, 0.57),
+		Color(0.80, 0.60, 0.45),
+		Color(0.66, 0.46, 0.33),
+		Color(0.94, 0.78, 0.64),
+	]
+	for step in range(5):
+		var by := 1.62 + step * 1.05
+		var bz := -14.2 - step * 1.65
+		var sx := -17.0
+		while sx <= 17.0:
+			if randf() < 0.84:
+				var jx := sx + randf_range(-0.18, 0.18)
+				body_pos.append(Vector3(jx, by, bz))
+				body_cols.append(fan_jerseys[randi() % fan_jerseys.size()])
+				head_pos.append(Vector3(jx, by + 0.48, bz))
+				head_cols.append(fan_skins[randi() % fan_skins.size()])
+			sx += 1.02
+
+	var bmm := MultiMesh.new()
+	bmm.transform_format = MultiMesh.TRANSFORM_3D
+	bmm.use_colors = true
+	var tmesh := CylinderMesh.new()
+	tmesh.top_radius = 0.20; tmesh.bottom_radius = 0.24; tmesh.height = 0.68; tmesh.radial_segments = 6
+	bmm.mesh = tmesh
+	bmm.instance_count = body_pos.size()
+	for i in range(body_pos.size()):
+		bmm.set_instance_transform(i, Transform3D(Basis.IDENTITY, body_pos[i]))
+		bmm.set_instance_color(i, body_cols[i])
+	var bmmi := MultiMeshInstance3D.new()
+	bmmi.multimesh = bmm
+	var bm_mat := StandardMaterial3D.new()
+	bm_mat.vertex_color_use_as_albedo = true
+	bm_mat.roughness = 0.6
+	bmmi.material_override = bm_mat
+	bmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_crowd_node.add_child(bmmi)
+
+	var hmm := MultiMesh.new()
+	hmm.transform_format = MultiMesh.TRANSFORM_3D
+	hmm.use_colors = true
+	var hmesh := SphereMesh.new()
+	hmesh.radius = 0.17; hmesh.height = 0.34; hmesh.radial_segments = 6; hmesh.rings = 4
+	hmm.mesh = hmesh
+	hmm.instance_count = head_pos.size()
+	for i in range(head_pos.size()):
+		hmm.set_instance_transform(i, Transform3D(Basis.IDENTITY, head_pos[i]))
+		hmm.set_instance_color(i, head_cols[i])
+	var hmmi := MultiMeshInstance3D.new()
+	hmmi.multimesh = hmm
+	var hm_mat := StandardMaterial3D.new()
+	hm_mat.vertex_color_use_as_albedo = true
+	hm_mat.roughness = 0.55
+	hmmi.material_override = hm_mat
+	hmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_crowd_node.add_child(hmmi)
 
 	# Muro pubblicitario stile campionato mondiale a bordo vasca lontano
 	var banner_mat := StandardMaterial3D.new()
