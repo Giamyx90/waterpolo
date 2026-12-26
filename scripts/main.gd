@@ -101,6 +101,7 @@ var _last_ball_y: float = 0.0
 var _time: float = 0.0
 var _goal_net_side: int = 1
 var _gk_hold_timer: float = 0.0
+var _ai_decision_timer: float = 0.0
 
 # Buffer Replay automatico al rallentatore dopo ogni goal
 var _replay_frames: Array[Dictionary] = []
@@ -1637,18 +1638,55 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 	var enemy_g := Vector3(_get_enemy_goal_x(p.team), 0, 0)
 	var target := p.home_pos
 	if p.has_ball:
+		_ai_decision_timer += delta
 		var dg := Vector2(p.position.x - enemy_g.x, p.position.z).length()
 		var dir_g := Vector3(enemy_g.x - p.position.x, 0, -p.position.z).normalized()
-		p.facing = p.facing.lerp(dir_g, minf(1.0, delta * 10.0)).normalized()
-		p.velocity = p.velocity.lerp(dir_g * 4.0 * spd_mult, minf(1.0, delta * 7.5))
-		if p.team == 1 and _spirit_red >= 100.0 and dg < 11.0 and randf() < delta * 1.4:
-			_spirit_red = 0.0; _trigger_special_cutin(p, 1); return
-		if dg < 7.6 and randf() < delta * (1.8 * float(diff["aggro"])):
-			var aim := _get_aim_towards_goal(p, p.team)
-			_release_ball(p, aim * randf_range(12.5, 16.5) + Vector3(0, randf_range(2.4, 3.8), 0))
-			p.throw_anim = 1.0; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
-			_audio.play("shoot", -3.0, randf_range(0.9, 1.15))
+		p.facing = p.facing.lerp(dir_g, minf(1.0, delta * 12.0)).normalized()
+		p.velocity = p.velocity.lerp(dir_g * 4.4 * spd_mult, minf(1.0, delta * 8.5))
+
+		# Tiro Speciale IA se spirito pieno in zona pericolosa
+		if p.team == 1 and _spirit_red >= 100.0 and dg < 11.5:
+			_spirit_red = 0.0; _ai_decision_timer = 0.0; _trigger_special_cutin(p, 1); return
+
+		# Trova l'angolo LIBERO opposto al portiere avversario
+		var opp_gk := _blue_team[0] if p.team == 1 else _red_team[0]
+		var open_z := -(GameConstants.GOAL_HALF_W - 0.45) if opp_gk.position.z >= 0.0 else (GameConstants.GOAL_HALF_W - 0.45)
+		open_z += randf_range(-0.35, 0.35)
+		var smart_aim := Vector3(enemy_g.x - p.position.x, 0, open_z - p.position.z).normalized()
+
+		# 1. Davanti alla porta (dg < 5.0m): TIRA SUBITO senza esitare!
+		var must_shoot := (dg < 5.0 and _ai_decision_timer > 0.14)
+		# 2. Shot clock in scadenza (< 6.5s) in posizione di tiro: tira subito!
+		var clock_shoot := (_shot_clock < 6.5 and dg < 13.0 and _ai_decision_timer > 0.18)
+		# 3. Buona distanza (dg < 9.0m): tira con decisione
+		var good_shoot := (dg < 9.0 and _ai_decision_timer > lerpf(1.15, 0.48, float(diff["aggro"])))
+		if must_shoot or clock_shoot or good_shoot:
+			var shot_spd := lerpf(13.5, 17.8, float(diff["aggro"]))
+			_release_ball(p, smart_aim * shot_spd + Vector3(0, randf_range(2.2, 3.6), 0))
+			p.facing = smart_aim; p.throw_anim = 1.0
+			_shot_clock = GameConstants.SHOT_CLOCK_DURATION
+			_ai_decision_timer = 0.0
+			_audio.play("shoot", -2.5, randf_range(0.92, 1.16))
 			return
+
+		# 4. Se pressato da vicino da un avversario e c'e' un compagno piu' vicino alla porta, passa!
+		var pressed := false
+		var opps := _blue_team if p.team == 1 else _red_team
+		for o in opps:
+			if o.is_excluded or o.is_fouled_out: continue
+			if o.position.distance_to(p.position) < 2.2:
+				pressed = true; break
+		if pressed and _ai_decision_timer > 0.35:
+			var mate := _find_best_pass_target(p)
+			if mate != null:
+				var mate_dg := absf(mate.position.x - enemy_g.x)
+				if mate_dg < dg + 1.0:
+					var mdir := Vector3(mate.position.x - p.position.x, 0, mate.position.z - p.position.z).normalized()
+					_release_ball(p, mdir * 12.2 + Vector3(0, 2.2, 0))
+					p.facing = mdir; p.throw_anim = 1.0
+					_ai_decision_timer = 0.0
+					_audio.play("pass", -3.0, 1.05)
+					return
 	else:
 		var team_list := _blue_team if p.team == 0 else _red_team
 		var closest: Swimmer3D = null
