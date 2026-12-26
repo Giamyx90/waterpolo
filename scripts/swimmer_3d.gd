@@ -492,9 +492,9 @@ func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 		if _idx_thigh_r >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(-kick, 0.0, 0.0)))
 		if _idx_calf_l >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_calf_l, _rest_calf_l * Quaternion.from_euler(Vector3(-absf(kick) * 0.45, 0.0, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_calf_l, _rest_calf_l * Quaternion.from_euler(Vector3(absf(kick) * 0.45, 0.0, 0.0)))
 		if _idx_calf_r >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_calf_r, _rest_calf_r * Quaternion.from_euler(Vector3(-absf(kick) * 0.45, 0.0, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_calf_r, _rest_calf_r * Quaternion.from_euler(Vector3(absf(kick) * 0.45, 0.0, 0.0)))
 
 		# VERO STILE LIBERO / DORSO: bracciate circolari complete sopra il pelo dell'acqua!
 		var dir_sign := -1.0 if is_backstroke else 1.0
@@ -532,23 +532,24 @@ func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 			_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(-scull, 0.0, -1.05))
 
 func _animate_eggbeater_legs(freq: float) -> void:
-	# Posizione seduta da pallanuoto con gambata a rana alternata (eggbeater kick)!
+	# Posizione seduta VERIFICATA matematicamente su athlete.glb:
+	# - thigh_l: t_x=-1.05 (ginocchio AVANTI +Z=+0.33), t_z=-0.45 (divaricato FUORI +X=+0.19)
+	# - thigh_r: t_x=-1.05 (ginocchio AVANTI +Z=+0.33), t_z=+0.45 (divaricato FUORI -X=-0.19)
+	# - calf_l/r: c_x=+1.15 (polpaccio/piede GIU e INDIETRO y=-0.45, z=-0.10)
 	var ph_l := _wake_time * freq + float(number)
 	var ph_r := ph_l + PI
-	var whip_l := sin(ph_l) * 0.34
-	var whip_r := sin(ph_r) * 0.34
-	var spread_l := 0.46 + cos(ph_l) * 0.20
-	var spread_r := -0.46 - cos(ph_r) * 0.20
-	# Cosce piegate in avanti (seduto) e divaricate
+	var whip_l := sin(ph_l) * 0.28
+	var whip_r := sin(ph_r) * 0.28
+	var spread_l := -0.45 - cos(ph_l) * 0.18
+	var spread_r := 0.45 + cos(ph_r) * 0.18
 	if _idx_thigh_l >= 0:
-		_skeleton.set_bone_pose_rotation(_idx_thigh_l, _rest_thigh_l * Quaternion.from_euler(Vector3(0.95 + whip_l * 0.5, 0.0, spread_l)))
+		_skeleton.set_bone_pose_rotation(_idx_thigh_l, _rest_thigh_l * Quaternion.from_euler(Vector3(-1.05 - whip_l * 0.45, 0.0, spread_l)))
 	if _idx_thigh_r >= 0:
-		_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(0.95 + whip_r * 0.5, 0.0, spread_r)))
-	# Ginocchia piegate con frustata alternata circolare!
+		_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(-1.05 - whip_r * 0.45, 0.0, spread_r)))
 	if _idx_calf_l >= 0:
-		_skeleton.set_bone_pose_rotation(_idx_calf_l, _rest_calf_l * Quaternion.from_euler(Vector3(-1.05 - maxf(0.0, cos(ph_l)) * 0.45, 0.0, -0.22 + whip_l * 0.4)))
+		_skeleton.set_bone_pose_rotation(_idx_calf_l, _rest_calf_l * Quaternion.from_euler(Vector3(1.15 + maxf(0.0, cos(ph_l)) * 0.35, 0.0, 0.18 - whip_l * 0.30)))
 	if _idx_calf_r >= 0:
-		_skeleton.set_bone_pose_rotation(_idx_calf_r, _rest_calf_r * Quaternion.from_euler(Vector3(-1.05 - maxf(0.0, cos(ph_r)) * 0.45, 0.0, 0.22 + whip_r * 0.4)))
+		_skeleton.set_bone_pose_rotation(_idx_calf_r, _rest_calf_r * Quaternion.from_euler(Vector3(1.15 + maxf(0.0, cos(ph_r)) * 0.35, 0.0, -0.18 + whip_r * 0.30)))
 
 func _apply_human_materials(node: Node, mat_skin: Material) -> void:
 	if node is MeshInstance3D:
