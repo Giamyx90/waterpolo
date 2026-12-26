@@ -100,6 +100,7 @@ var _goal_burst_done: bool = false
 var _last_ball_y: float = 0.0
 var _time: float = 0.0
 var _goal_net_side: int = 1
+var _gk_hold_timer: float = 0.0
 
 # Buffer Replay automatico al rallentatore dopo ogni goal
 var _replay_frames: Array[Dictionary] = []
@@ -1591,17 +1592,28 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 	var spd_mult: float = 1.0 if p.team == 0 else float(diff["speed"])
 
 	if p.role == "GK":
-		var gx := _get_own_goal_x(p.team) + _get_attack_dir(p.team) * 0.95
-		var tz := clampf(_ball.position.z, -GameConstants.GOAL_HALF_W + 0.3, GameConstants.GOAL_HALF_W - 0.3)
+		var gx := _get_own_goal_x(p.team) + _get_attack_dir(p.team) * 0.92
+		var tz := clampf(_ball.position.z, -GameConstants.GOAL_HALF_W + 0.35, GameConstants.GOAL_HALF_W - 0.35)
+		# Anticipa la traiettoria dei tiri diretti verso la propria porta!
+		var ball_coming := (_ball.holder == null) and (_ball.velocity.x * _get_attack_dir(p.team) < -2.5)
+		if ball_coming and absf(_ball.velocity.x) > 0.5:
+			var t_to_goal := (gx - _ball.position.x) / _ball.velocity.x
+			if t_to_goal > 0.0 and t_to_goal < 1.2:
+				tz = clampf(_ball.position.z + _ball.velocity.z * t_to_goal, -GameConstants.GOAL_HALF_W + 0.35, GameConstants.GOAL_HALF_W - 0.35)
 		if p.has_ball:
-			var mate := _find_best_pass_target(p)
-			var out_d := Vector3(mate.position.x - p.position.x, 0, mate.position.z - p.position.z).normalized() if mate != null else Vector3(_get_attack_dir(p.team), 0, 0)
-			_release_ball(p, out_d * 11.8 + Vector3(0, 3.2, 0))
-			p.throw_anim = 1.0; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
-			_audio.play("pass", -4.0, 1.05)
+			_gk_hold_timer = maxf(0.0, _gk_hold_timer - delta)
+			p.velocity = p.velocity.lerp(Vector3.ZERO, minf(1.0, delta * 8.0))
+			p.facing = Vector3(_get_attack_dir(p.team), 0, 0)
+			if _gk_hold_timer <= 0.0:
+				var mate := _find_best_pass_target(p)
+				var out_d := Vector3(mate.position.x - p.position.x, 0, mate.position.z - p.position.z).normalized() if mate != null else Vector3(_get_attack_dir(p.team), 0, 0)
+				_release_ball(p, out_d * 11.8 + Vector3(0, 3.2, 0))
+				p.throw_anim = 1.0; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
+				_audio.play("pass", -4.0, 1.05)
 			return
 		var to_t := Vector3(gx - p.position.x, 0, tz - p.position.z)
-		p.velocity = p.velocity.lerp(to_t.limit_length(1.0) * minf(4.6 * spd_mult, to_t.length() * 5.0), minf(1.0, delta * 9.0))
+		var gk_spd := (6.9 if ball_coming else 5.2) * spd_mult
+		p.velocity = p.velocity.lerp(to_t.limit_length(1.0) * minf(gk_spd, to_t.length() * 7.5), minf(1.0, delta * 12.0))
 		p.facing = Vector3(_get_attack_dir(p.team), 0, 0)
 		return
 
@@ -1745,12 +1757,15 @@ func _update_ball(delta: float) -> void:
 	for p in _players:
 		if p.is_excluded or p.is_fouled_out or p.pickup_cooldown > 0.0 or p.stun_timer > 0.0: continue
 		var d2 := Vector2(p.position.x - _ball.position.x, p.position.z - _ball.position.z).length()
-		var grab_r := GameConstants.PLAYER_RADIUS + GameConstants.BALL_RADIUS + (0.35 if p.role == "GK" else 0.14)
-		if d2 < grab_r and _ball.position.y < 1.35:
+		var is_gk := (p.role == "GK")
+		var grab_r := 1.65 if is_gk else (GameConstants.PLAYER_RADIUS + GameConstants.BALL_RADIUS + 0.14)
+		var max_h := (GameConstants.GOAL_HEIGHT + 0.25) if is_gk else 1.35
+		if d2 < grab_r and _ball.position.y < max_h:
 			if _ball.is_special and p.team != _ball.special_team:
-				if p.role == "GK" and randf() < 0.36:
-					_ball.is_special = false; _ball.velocity = -_ball.velocity * 0.45
-					p.goal_dive_timer = 0.45; _audio.play("save", 0.0, 1.1); _shake = 0.9
+				if is_gk and randf() < 0.45:
+					_ball.is_special = false
+					_ball.velocity = Vector3(-_ball.velocity.x * 0.48, 2.2, _ball.velocity.z * 0.5 + randf_range(-2.0, 2.0))
+					p.goal_dive_timer = 0.58; _audio.play("save", 0.0, 1.1); _shake = 0.9
 					_spawn_burst(_ball.position, 10, Color.WHITE, 3.6, 0.13)
 				else:
 					p.stun_timer = 0.72
@@ -1761,7 +1776,11 @@ func _update_ball(delta: float) -> void:
 			if _possession_team != p.team:
 				_possession_team = p.team; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
 			_ball.last_team = p.team
-			if p.role == "GK": p.goal_dive_timer = 0.38; _audio.play("save", -2.0, 1.0)
+			if is_gk:
+				p.goal_dive_timer = 0.55
+				_gk_hold_timer = 0.90
+				_audio.play("save", -1.0, 1.05)
+				_spawn_burst(_ball.position, 8, Color(0.92, 0.99, 1.0), 3.0, 0.11)
 			if p.team == 0 and p.role == "FIELD": _select_player(p)
 			break
 
@@ -1783,12 +1802,18 @@ func _handle_out_of_endline(side: int) -> void:
 		var ex := GameConstants.POOL_LEFT + 1.8 if side < 0 else GameConstants.POOL_RIGHT - 1.8
 		_call_foul(att_team, Vector3(ex, 0, cz), "ANGOLO!", "CORNER DAI 2 METRI", false, null)
 	else:
+		# Rimessa dal fondo del portiere con pausa realistica e fischio arbitrale!
 		var gk := _blue_team[0] if def_team == 0 else _red_team[0]
-		_ball.position = Vector3(gk.position.x, 0.36, gk.position.z)
+		_ball.position = Vector3(gk.position.x + _get_attack_dir(def_team) * 0.65, 0.38, gk.position.z)
 		_ball.velocity = Vector3.ZERO; _ball.is_special = false
 		_ball.holder = gk; gk.has_ball = true
+		gk.facing = Vector3(_get_attack_dir(def_team), 0, 0)
+		_gk_hold_timer = 1.35
 		_possession_team = def_team; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
-		_audio.play("whistle", -4.0, 1.15)
+		_ref_far.signal_foul(0); _ref_near.signal_foul(0)
+		_audio.play("whistle", -3.0, 1.10)
+		_foul_notice = "RIMESSA DAL FONDO DEL PORTIERE"
+		_foul_notice_timer = 1.5
 
 func _on_goal(scoring_team: int) -> void:
 	_last_scorer = scoring_team
@@ -1953,6 +1978,10 @@ class OverlayCanvas extends Node2D:
 		elif main._state == GameState.PENALTY_SHOT and main._penalty_team == 0:
 			draw_string_outline(font, Vector2(0, 138), "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio", HORIZONTAL_ALIGNMENT_CENTER, 1280, 24, 6, Color(0.02, 0.04, 0.12))
 			draw_string(font, Vector2(0, 138), "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio", HORIZONTAL_ALIGNMENT_CENTER, 1280, 24, GameConstants.GOLD)
+
+		if main._state == GameState.PLAYING and main._foul_notice_timer > 0.0 and main._foul_notice != "":
+			draw_string_outline(font, Vector2(0, 138), main._foul_notice, HORIZONTAL_ALIGNMENT_CENTER, 1280, 22, 5, Color(0.02, 0.04, 0.12))
+			draw_string(font, Vector2(0, 138), main._foul_notice, HORIZONTAL_ALIGNMENT_CENTER, 1280, 22, GameConstants.GOLD)
 
 		# Disegno comandi MOBILE TOUCH (Joystick virtuale + pulsanti)
 		if main._touch_ui_enabled and main._state != GameState.TITLE and main._state != GameState.GAME_OVER:
