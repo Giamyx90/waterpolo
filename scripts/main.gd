@@ -2,6 +2,7 @@ extends Node3D
 
 enum GameState {
 	TITLE,
+	ANTHEM,
 	QUARTER_START,
 	SWIM_OFF,
 	PLAYING,
@@ -42,6 +43,16 @@ var _state_timer: float = 0.0
 var _paused: bool = false
 var _muted: bool = false
 var _difficulty_idx: int = 1
+var _player_nation_idx: int = 0 # ITALIA
+var _cpu_nation_idx: int = 1    # UNGHERIA
+var _anthem_phase: int = 0      # 0 = inno squadra 1, 1 = inno squadra 2
+var _anthem_player: AudioStreamPlayer
+var _lbl_team_a_name: Label
+var _lbl_team_b_name: Label
+var _lbl_excl_a_title: Label
+var _lbl_excl_b_title: Label
+var _lbl_pick_player: Label
+var _lbl_pick_cpu: Label
 
 var _quarter: int = 1
 var _quarter_time: float = GameConstants.QUARTER_DURATION
@@ -140,8 +151,76 @@ func _ready() -> void:
 	_athlete_scene = load("res://assets/models/athlete.glb")
 	_setup_world()
 	_setup_teams()
+	_setup_anthem_player()
 	_setup_ui()
+	_apply_selected_national_teams()
 	_set_state(GameState.TITLE)
+
+func _setup_anthem_player() -> void:
+	_anthem_player = AudioStreamPlayer.new()
+	_anthem_player.bus = "Master"
+	add_child(_anthem_player)
+
+func _play_national_anthem(style: String) -> void:
+	if _anthem_player == null:
+		return
+	# Breve fanfara/inno olimpico sintetizzato PCM 16-bit (funziona ovunque su WebGL2/mobile!)
+	var melodies := {
+		"IT": [261.6, 329.6, 392.0, 392.0, 440.0, 392.0, 329.6, 293.7, 329.6, 392.0, 523.3],
+		"EU": [293.7, 293.7, 329.6, 392.0, 392.0, 329.6, 293.7, 261.6, 293.7, 329.6, 392.0],
+		"SL": [261.6, 293.7, 349.2, 392.0, 440.0, 392.0, 349.2, 329.6, 293.7, 349.2, 392.0],
+		"US": [261.6, 329.6, 392.0, 523.3, 493.9, 440.0, 392.0, 329.6, 392.0, 440.0, 523.3],
+		"JP": [293.7, 329.6, 392.0, 440.0, 523.3, 440.0, 392.0, 329.6, 293.7, 329.6, 392.0],
+	}
+	var notes: Array = melodies.get(style, melodies["EU"])
+	var sample_rate := 22050
+	var note_dur := 0.36
+	var total_samples := int(notes.size() * note_dur * sample_rate)
+	var data := PackedByteArray()
+	data.resize(total_samples * 2)
+	var idx := 0
+	for n in notes:
+		var freq: float = float(n)
+		var n_samples := int(note_dur * sample_rate)
+		for i in range(n_samples):
+			var t := float(i) / float(sample_rate)
+			var env := clampf(t / 0.03, 0.0, 1.0) * clampf((note_dur - t) / 0.08, 0.0, 1.0)
+			# Timbro tipo ottoni / organo da stadio
+			var sig := sin(TAU * freq * t) * 0.55 + sin(TAU * freq * 2.0 * t) * 0.28 + sin(TAU * freq * 0.5 * t) * 0.22
+			var v := int(clampf(sig * env * 0.42, -1.0, 1.0) * 32767.0)
+			data[idx] = v & 0xFF
+			data[idx + 1] = (v >> 8) & 0xFF
+			idx += 2
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	_anthem_player.stream = wav
+	_anthem_player.volume_db = -3.0
+	_anthem_player.play()
+
+func _apply_selected_national_teams() -> void:
+	var ta: Dictionary = GameConstants.NATIONAL_TEAMS[_player_nation_idx]
+	var tb: Dictionary = GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]
+	for p in _blue_team:
+		p.apply_national_colors(ta["primary"], ta["accent"])
+	for p in _red_team:
+		p.apply_national_colors(tb["primary"], tb["accent"])
+	if _lbl_team_a_name != null:
+		_lbl_team_a_name.text = String(ta["code"])
+		_lbl_team_a_name.add_theme_color_override("font_color", (ta["primary"] as Color).lightened(0.25))
+	if _lbl_team_b_name != null:
+		_lbl_team_b_name.text = String(tb["code"])
+		_lbl_team_b_name.add_theme_color_override("font_color", (tb["primary"] as Color).lightened(0.25))
+	if _lbl_excl_a_title != null:
+		_lbl_excl_a_title.text = "ESPULSIONI %s" % String(ta["code"])
+	if _lbl_excl_b_title != null:
+		_lbl_excl_b_title.text = "ESPULSIONI %s" % String(tb["code"])
+	if _lbl_pick_player != null:
+		_lbl_pick_player.text = "%s (%s)" % [String(ta["name"]), String(ta["code"])]
+	if _lbl_pick_cpu != null:
+		_lbl_pick_cpu.text = "%s (%s)" % [String(tb["name"]), String(tb["code"])]
 
 func _setup_world() -> void:
 	_audio = AudioManager.new()
@@ -266,10 +345,11 @@ func _setup_ui() -> void:
 	top_bar.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.08, 0.16, 0.88), Color(0.32, 0.85, 1.0, 0.85), 3))
 	_hud_root.add_child(top_bar)
 
-	var lbl_b_name := _make_label("AZZURRI", 19, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_LEFT)
+	var lbl_b_name := _make_label("ITA", 20, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_LEFT)
 	lbl_b_name.position = Vector2(20, 8)
 	lbl_b_name.size = Vector2(120, 26)
 	top_bar.add_child(lbl_b_name)
+	_lbl_team_a_name = lbl_b_name
 
 	_lbl_man_up_blue = _make_label("4v4", 13, Color(0.85, 0.96, 1.0), HORIZONTAL_ALIGNMENT_LEFT)
 	_lbl_man_up_blue.position = Vector2(122, 10)
@@ -306,10 +386,11 @@ func _setup_ui() -> void:
 	_lbl_man_up_red.size = Vector2(64, 22)
 	top_bar.add_child(_lbl_man_up_red)
 
-	var lbl_r_name := _make_label("SHARKS", 19, GameConstants.RED_GLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+	var lbl_r_name := _make_label("HUN", 20, GameConstants.RED_GLOW, HORIZONTAL_ALIGNMENT_RIGHT)
 	lbl_r_name.position = Vector2(620, 8)
 	lbl_r_name.size = Vector2(120, 26)
 	top_bar.add_child(lbl_r_name)
+	_lbl_team_b_name = lbl_r_name
 
 	_bar_spirit_blue = _make_bar(Vector2(20, 46), Vector2(162, 16), GameConstants.BLUE_GLOW, 100.0)
 	top_bar.add_child(_bar_spirit_blue)
@@ -323,9 +404,10 @@ func _setup_ui() -> void:
 	excl_b.size = Vector2(222, 74)
 	excl_b.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.11, 0.22, 0.90), GameConstants.BLUE_MAIN, 2))
 	_hud_root.add_child(excl_b)
-	var eb_t := _make_label("ESPULSIONI BLU", 13, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	var eb_t := _make_label("ESPULSIONI ITA", 13, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
 	eb_t.position = Vector2(8, 6); eb_t.size = Vector2(206, 18)
 	excl_b.add_child(eb_t)
+	_lbl_excl_a_title = eb_t
 	_lbl_excl_blue = _make_label("NESSUNA", 21, Color(0.78, 0.90, 1.0, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_excl_blue.position = Vector2(8, 22); _lbl_excl_blue.size = Vector2(206, 30)
 	excl_b.add_child(_lbl_excl_blue)
@@ -337,9 +419,10 @@ func _setup_ui() -> void:
 	excl_r.size = Vector2(222, 74)
 	excl_r.add_theme_stylebox_override("panel", _make_panel_style(Color(0.18, 0.05, 0.09, 0.90), GameConstants.RED_MAIN, 2))
 	_hud_root.add_child(excl_r)
-	var er_t := _make_label("ESPULSIONI SHARKS", 13, GameConstants.RED_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	var er_t := _make_label("ESPULSIONI HUN", 13, GameConstants.RED_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
 	er_t.position = Vector2(8, 6); er_t.size = Vector2(206, 18)
 	excl_r.add_child(er_t)
+	_lbl_excl_b_title = er_t
 	_lbl_excl_red = _make_label("NESSUNA", 21, Color(1.0, 0.84, 0.84, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_excl_red.position = Vector2(8, 22); _lbl_excl_red.size = Vector2(206, 30)
 	excl_r.add_child(_lbl_excl_red)
@@ -389,30 +472,79 @@ func _build_title_panel() -> Control:
 	root.add_child(dim)
 
 	var card := Panel.new()
-	card.position = Vector2(290, 128)
-	card.size = Vector2(700, 464)
+	card.position = Vector2(260, 88)
+	card.size = Vector2(760, 544)
 	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.10, 0.22, 0.92), GameConstants.GOLD, 4))
 	root.add_child(card)
 
-	var badge := _make_label("PALLANUOTO 3D REALISTICA  •  STILE CALCIO GIAPPONESE", 15, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
-	badge.position = Vector2(20, 24); badge.size = Vector2(660, 24)
+	var badge := _make_label("PALLANUOTO 3D  •  TUTTE LE NAZIONALI", 15, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	badge.position = Vector2(20, 20); badge.size = Vector2(720, 24)
 	card.add_child(badge)
 
-	var title := _make_label("AQUA CAPTAIN 3D", 54, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	title.position = Vector2(20, 52); title.size = Vector2(660, 68)
+	var title := _make_label("AQUA CAPTAIN 3D", 50, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	title.position = Vector2(20, 44); title.size = Vector2(720, 62)
 	card.add_child(title)
 
-	var sub := _make_label("TIDAL STRIKE", 30, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	sub.position = Vector2(20, 114); sub.size = Vector2(660, 38)
+	var sub := _make_label("WORLD CHAMPIONSHIP", 24, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	sub.position = Vector2(20, 102); sub.size = Vector2(720, 32)
 	card.add_child(sub)
 
+	# SELETTORE NAZIONALI (Giocatore e Avversario)
+	var lbl_p1 := _make_label("LA TUA NAZIONALE", 14, GameConstants.BLUE_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_p1.position = Vector2(52, 148); lbl_p1.size = Vector2(300, 22)
+	card.add_child(lbl_p1)
+
+	var btn_p1_l := Button.new(); btn_p1_l.text = "◄"; btn_p1_l.position = Vector2(52, 174); btn_p1_l.size = Vector2(46, 40)
+	btn_p1_l.pressed.connect(func():
+		_player_nation_idx = posmod(_player_nation_idx - 1, GameConstants.NATIONAL_TEAMS.size())
+		if _player_nation_idx == _cpu_nation_idx: _player_nation_idx = posmod(_player_nation_idx - 1, GameConstants.NATIONAL_TEAMS.size())
+		_apply_selected_national_teams(); _audio.play("select", -5.0, 1.0)
+	)
+	card.add_child(btn_p1_l)
+	_lbl_pick_player = _make_label("ITALIA (ITA)", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_pick_player.position = Vector2(102, 174); _lbl_pick_player.size = Vector2(200, 40)
+	card.add_child(_lbl_pick_player)
+	var btn_p1_r := Button.new(); btn_p1_r.text = "►"; btn_p1_r.position = Vector2(306, 174); btn_p1_r.size = Vector2(46, 40)
+	btn_p1_r.pressed.connect(func():
+		_player_nation_idx = posmod(_player_nation_idx + 1, GameConstants.NATIONAL_TEAMS.size())
+		if _player_nation_idx == _cpu_nation_idx: _player_nation_idx = posmod(_player_nation_idx + 1, GameConstants.NATIONAL_TEAMS.size())
+		_apply_selected_national_teams(); _audio.play("select", -5.0, 1.08)
+	)
+	card.add_child(btn_p1_r)
+
+	var lbl_vs := _make_label("VS", 22, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_vs.position = Vector2(354, 174); lbl_vs.size = Vector2(52, 40)
+	card.add_child(lbl_vs)
+
+	var lbl_p2 := _make_label("AVVERSARIO", 14, GameConstants.RED_GLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_p2.position = Vector2(408, 148); lbl_p2.size = Vector2(300, 22)
+	card.add_child(lbl_p2)
+
+	var btn_p2_l := Button.new(); btn_p2_l.text = "◄"; btn_p2_l.position = Vector2(408, 174); btn_p2_l.size = Vector2(46, 40)
+	btn_p2_l.pressed.connect(func():
+		_cpu_nation_idx = posmod(_cpu_nation_idx - 1, GameConstants.NATIONAL_TEAMS.size())
+		if _cpu_nation_idx == _player_nation_idx: _cpu_nation_idx = posmod(_cpu_nation_idx - 1, GameConstants.NATIONAL_TEAMS.size())
+		_apply_selected_national_teams(); _audio.play("select", -5.0, 0.95)
+	)
+	card.add_child(btn_p2_l)
+	_lbl_pick_cpu = _make_label("UNGHERIA (HUN)", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_pick_cpu.position = Vector2(458, 174); _lbl_pick_cpu.size = Vector2(200, 40)
+	card.add_child(_lbl_pick_cpu)
+	var btn_p2_r := Button.new(); btn_p2_r.text = "►"; btn_p2_r.position = Vector2(662, 174); btn_p2_r.size = Vector2(46, 40)
+	btn_p2_r.pressed.connect(func():
+		_cpu_nation_idx = posmod(_cpu_nation_idx + 1, GameConstants.NATIONAL_TEAMS.size())
+		if _cpu_nation_idx == _player_nation_idx: _cpu_nation_idx = posmod(_cpu_nation_idx + 1, GameConstants.NATIONAL_TEAMS.size())
+		_apply_selected_national_teams(); _audio.play("select", -5.0, 1.02)
+	)
+	card.add_child(btn_p2_r)
+
 	var rules_info := _make_label(
-		"4 Quarti + Cambio Campo + Golden Goal  •  Shot Clock 30s  •  Arbitri 3D\nTiro Libero diretto oltre 5m • Fallo Laterale • Espulsioni 20s • Rigori 5m",
-		15,
+		"4 Quarti + Cambio Campo + Golden Goal  •  Shot Clock 30s  •  Inni Nazionali\nTiro Libero oltre 5m • Fallo Laterale • Espulsioni 20s • Rigori 5m",
+		14,
 		Color(0.86, 0.95, 1.0),
 		HORIZONTAL_ALIGNMENT_CENTER
 	)
-	rules_info.position = Vector2(24, 162); rules_info.size = Vector2(652, 48)
+	rules_info.position = Vector2(24, 232); rules_info.size = Vector2(712, 46)
 	card.add_child(rules_info)
 
 	var ctrl_info := _make_label(
@@ -421,14 +553,14 @@ func _build_title_panel() -> Control:
 		GameConstants.GOLD,
 		HORIZONTAL_ALIGNMENT_CENTER
 	)
-	ctrl_info.position = Vector2(24, 218); ctrl_info.size = Vector2(652, 42)
+	ctrl_info.position = Vector2(24, 286); ctrl_info.size = Vector2(712, 40)
 	card.add_child(ctrl_info)
 
 	_diff_buttons.clear()
 	for i in range(GameConstants.DIFFICULTIES.size()):
 		var btn := Button.new()
 		btn.text = GameConstants.DIFFICULTIES[i]["name"]
-		btn.position = Vector2(125 + i * 155, 278)
+		btn.position = Vector2(155 + i * 155, 344)
 		btn.size = Vector2(140, 44)
 		btn.add_theme_font_size_override("font_size", 18)
 		var idx := i
@@ -443,7 +575,7 @@ func _build_title_panel() -> Control:
 
 	var play_btn := Button.new()
 	play_btn.text = "GIOCA"
-	play_btn.position = Vector2(230, 348)
+	play_btn.position = Vector2(260, 418)
 	play_btn.size = Vector2(240, 62)
 	play_btn.add_theme_font_size_override("font_size", 28)
 	play_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.08, 0.56, 0.96), GameConstants.GOLD, 3))
@@ -556,6 +688,22 @@ func _start_new_match() -> void:
 		p.personal_fouls = 0; p.is_excluded = false; p.is_fouled_out = false
 		p.exclusion_timer = 0.0; p.stamina = 100.0
 
+	_apply_selected_national_teams()
+	_setup_anthem_lineup()
+	_anthem_phase = 0
+	var ta: Dictionary = GameConstants.NATIONAL_TEAMS[_player_nation_idx]
+	_play_national_anthem(String(ta["anthem"]))
+	_set_state(GameState.ANTHEM)
+
+func _setup_anthem_lineup() -> void:
+	_ball.reset_center()
+	for i in range(4):
+		_blue_team[i].reset_to_pos(Vector3(-4.8 + i * 1.15, 0, -2.5), Vector3(0, 0, 1))
+		_red_team[i].reset_to_pos(Vector3(1.4 + i * 1.15, 0, -2.5), Vector3(0, 0, 1))
+
+func _start_quarter_one() -> void:
+	if _anthem_player != null:
+		_anthem_player.stop()
 	_setup_swim_off_positions()
 	_audio.play("whistle", -2.0, 1.0)
 	_banner_text = "1° QUARTO"
@@ -626,6 +774,8 @@ func _set_state(new_state: GameState) -> void:
 		_aim_line.visible = false
 
 	match new_state:
+		GameState.ANTHEM:
+			_state_timer = 4.2
 		GameState.QUARTER_START:
 			_state_timer = 1.5
 		GameState.SWIM_OFF:
@@ -692,6 +842,11 @@ func _setup_touch_controls() -> void:
 	]
 
 func _handle_touch_event(event: InputEvent) -> bool:
+	if _state == GameState.ANTHEM:
+		if event is InputEventScreenTouch and event.pressed:
+			_start_quarter_one()
+			return true
+		return false
 	if _state == GameState.REPLAY:
 		if event is InputEventScreenTouch and event.pressed:
 			_finish_replay()
@@ -799,6 +954,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 		if _paused:
 			return
+		if _state == GameState.ANTHEM:
+			if kc == KEY_SPACE or kc == KEY_D or kc == KEY_ENTER or kc == KEY_KP_ENTER:
+				_start_quarter_one()
+			return
 		if _state == GameState.REPLAY:
 			if kc == KEY_SPACE or kc == KEY_D or kc == KEY_ENTER or kc == KEY_KP_ENTER:
 				_finish_replay()
@@ -870,6 +1029,19 @@ func _process(delta: float) -> void:
 			_ball.tick_visual(delta)
 			for p in _players:
 				p.tick_visual(delta, false)
+		GameState.ANTHEM:
+			_state_timer -= delta
+			_ball.tick_visual(delta)
+			for p in _players:
+				p.tick_visual(delta, false)
+			if _state_timer <= 0.0:
+				if _anthem_phase == 0:
+					_anthem_phase = 1
+					_state_timer = 4.2
+					var tb: Dictionary = GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]
+					_play_national_anthem(String(tb["anthem"]))
+				else:
+					_start_quarter_one()
 		GameState.QUARTER_START:
 			_state_timer -= delta
 			_ball.tick_visual(delta)
@@ -958,6 +1130,10 @@ func _update_camera(delta: float) -> void:
 		var ang := _time * 0.18
 		target_pos = Vector3(sin(ang) * 18.0, 9.8, cos(ang) * 16.5)
 		target_look = Vector3(0.0, 0.3, 0.0)
+	elif _state == GameState.ANTHEM:
+		var pan_x := lerpf(-4.2, -1.2, 1.0 - _state_timer / 4.2) if _anthem_phase == 0 else lerpf(1.2, 4.6, 1.0 - _state_timer / 4.2)
+		target_pos = Vector3(pan_x, 3.6, 6.2)
+		target_look = Vector3(pan_x, 0.65, -2.5)
 	elif _state == GameState.FREE_THROW and _foul_can_shoot_direct and _foul_give_ball_to != null:
 		var dir := _get_attack_dir(_foul_award_team)
 		target_pos = _foul_give_ball_to.position + Vector3(-dir * 5.2, 4.4, 5.2)
@@ -1976,7 +2152,23 @@ class OverlayCanvas extends Node2D:
 		var font := ThemeDB.fallback_font
 
 		# Cut-in ANIME per Tiro Speciale
-		if main._state == GameState.SPECIAL_CUTIN:
+		if main._state == GameState.ANTHEM:
+			var idx: int = main._player_nation_idx if main._anthem_phase == 0 else main._cpu_nation_idx
+			var team: Dictionary = GameConstants.NATIONAL_TEAMS[idx]
+			var flag_cols: Array = team["flag"]
+			draw_rect(Rect2(0, 0, 1280, 46), Color(0, 0, 0, 0.72), true)
+			draw_rect(Rect2(0, 674, 1280, 46), Color(0, 0, 0, 0.72), true)
+			var fx := 560.0; var fy := 520.0; var fw := 160.0; var fh := 92.0
+			draw_rect(Rect2(fx - 4, fy - 4, fw + 8, fh + 8), Color(1, 1, 1, 0.9), true)
+			for bi in range(3):
+				draw_rect(Rect2(fx + bi * (fw / 3.0), fy, fw / 3.0 + 1.0, fh), flag_cols[bi], true)
+			var txt := "INNO NAZIONALE  •  %s (%s)" % [String(team["name"]), String(team["code"])]
+			draw_string_outline(font, Vector2(0, 650), txt, HORIZONTAL_ALIGNMENT_CENTER, 1280, 34, 8, Color(0, 0, 0))
+			draw_string(font, Vector2(0, 650), txt, HORIZONTAL_ALIGNMENT_CENTER, 1280, 34, GameConstants.GOLD)
+			draw_string_outline(font, Vector2(0, 704), "Premi SPAZIO / D / INVIO o tocca per iniziare la partita", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, 4, Color(0, 0, 0))
+			draw_string(font, Vector2(0, 704), "Premi SPAZIO / D / INVIO o tocca per iniziare la partita", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, Color.WHITE)
+
+		elif main._state == GameState.SPECIAL_CUTIN:
 			var t: float = main._cutin_progress
 			var team_col: Color = GameConstants.BLUE_MAIN if main._cutin_team == 0 else GameConstants.RED_MAIN
 			var glow_col: Color = GameConstants.BLUE_GLOW if main._cutin_team == 0 else GameConstants.RED_GLOW

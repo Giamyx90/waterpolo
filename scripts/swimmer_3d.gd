@@ -55,6 +55,18 @@ var _foam_puffs: Array[MeshInstance3D] = []
 var _card_mesh: MeshInstance3D
 var _card_timer: float = 0.0
 var _wake_time: float = 0.0
+var _cap_mat: StandardMaterial3D
+var _ear_mat: StandardMaterial3D
+var _suit_mat: StandardMaterial3D
+var _suit_stripe_mat: StandardMaterial3D
+
+func apply_national_colors(primary: Color, accent: Color) -> void:
+	if role == "GK":
+		return
+	if _cap_mat != null: _cap_mat.albedo_color = primary
+	if _ear_mat != null: _ear_mat.albedo_color = accent
+	if _suit_mat != null: _suit_mat.albedo_color = primary.darkened(0.08)
+	if _suit_stripe_mat != null: _suit_stripe_mat.albedo_color = accent
 
 var _rest_uarm_l: Quaternion = Quaternion.IDENTITY
 var _rest_larm_l: Quaternion = Quaternion.IDENTITY
@@ -196,10 +208,12 @@ func _attach_swimsuit() -> void:
 	var suit_mat := StandardMaterial3D.new()
 	suit_mat.albedo_color = suit_col
 	suit_mat.roughness = 0.38
+	_suit_mat = suit_mat
 
 	var stripe_mat := StandardMaterial3D.new()
 	stripe_mat.albedo_color = stripe_col
 	stripe_mat.roughness = 0.34
+	_suit_stripe_mat = stripe_mat
 
 	# Fascia costume/slip aderente sui fianchi
 	var brief := MeshInstance3D.new()
@@ -259,9 +273,11 @@ func _attach_water_polo_cap() -> void:
 	var cap_mat := StandardMaterial3D.new()
 	cap_mat.albedo_color = cap_col
 	cap_mat.roughness = 0.22
+	_cap_mat = cap_mat
 	var ear_mat := StandardMaterial3D.new()
 	ear_mat.albedo_color = ear_col
 	ear_mat.roughness = 0.30
+	_ear_mat = ear_mat
 
 	var cap := MeshInstance3D.new()
 	var cs := SphereMesh.new()
