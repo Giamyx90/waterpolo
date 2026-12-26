@@ -1463,8 +1463,8 @@ func _handle_heavy_foul() -> void:
 	_active_player.velocity = _active_player.facing * 9.6
 	_shake = 1.0
 	if d < 5.2:
-		var in_5m := absf(victim.position.x - _get_enemy_goal_x(victim.team)) < GameConstants.FIVE_M_DIST
-		if in_5m and victim.has_ball:
+		var in_6m := absf(victim.position.x - _get_enemy_goal_x(victim.team)) < 5.6
+		if in_6m and victim.has_ball:
 			_award_penalty(victim.team, _active_player)
 		else:
 			_call_foul(victim.team, victim.position, "ESPULSIONE 20s!", "FALLO GRAVE - PUNIZIONE", true, _active_player)
@@ -1740,11 +1740,11 @@ func _resolve_player_collisions() -> void:
 						_handle_tackle_contact(b, a, -n)
 
 func _handle_tackle_contact(attacker: Swimmer3D, victim: Swimmer3D, dir: Vector3) -> void:
-	var from_behind := victim.facing.dot(dir) > 0.35
-	var in_5m := absf(victim.position.x - _get_enemy_goal_x(victim.team)) < GameConstants.FIVE_M_DIST
-	var foul_chance := 0.65 if from_behind else (0.52 if victim.charge_ratio > 0.25 else 0.22)
+	var from_behind := victim.facing.dot(dir) > 0.30
+	var in_6m := absf(victim.position.x - _get_enemy_goal_x(victim.team)) < 5.6
+	var foul_chance := 0.68 if from_behind else (0.58 if (victim.charge_ratio > 0.15 or in_6m) else 0.24)
 	if randf() < foul_chance:
-		if in_5m and victim.charge_ratio > 0.15:
+		if in_6m and (from_behind or victim.charge_ratio > 0.10 or randf() < 0.42):
 			_award_penalty(victim.team, attacker)
 		elif from_behind:
 			_call_foul(victim.team, victim.position, "ESPULSIONE 20s!", "FALLO GRAVE DA DIETRO", true, attacker)
@@ -2030,9 +2030,13 @@ class OverlayCanvas extends Node2D:
 				draw_string_outline(font, Vector2(0, 174), main._foul_notice, HORIZONTAL_ALIGNMENT_CENTER, 1280, 20, 5, Color(0.02, 0.04, 0.12))
 				draw_string(font, Vector2(0, 174), main._foul_notice, HORIZONTAL_ALIGNMENT_CENTER, 1280, 20, Color(1.0, 0.35, 0.28))
 
-		elif main._state == GameState.PENALTY_SHOT and main._penalty_team == 0:
-			draw_string_outline(font, Vector2(0, 138), "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio", HORIZONTAL_ALIGNMENT_CENTER, 1280, 24, 6, Color(0.02, 0.04, 0.12))
-			draw_string(font, Vector2(0, 138), "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio", HORIZONTAL_ALIGNMENT_CENTER, 1280, 24, GameConstants.GOLD)
+		elif main._state == GameState.PENALTY_SHOT:
+			var pmsg := "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio" if main._penalty_team == 0 else "RIGORE AVVERSARIO DAI 5M!"
+			draw_rect(Rect2(0, 102, 1280, 48), Color(0.02, 0.07, 0.16, 0.80), true)
+			draw_line(Vector2(0, 102), Vector2(1280, 102), GameConstants.GOLD, 3.0)
+			draw_line(Vector2(0, 150), Vector2(1280, 150), GameConstants.GOLD, 3.0)
+			draw_string_outline(font, Vector2(0, 136), pmsg, HORIZONTAL_ALIGNMENT_CENTER, 1280, 26, 6, Color(0.02, 0.04, 0.12))
+			draw_string(font, Vector2(0, 136), pmsg, HORIZONTAL_ALIGNMENT_CENTER, 1280, 26, GameConstants.GOLD)
 
 		if main._state == GameState.PLAYING and main._foul_notice_timer > 0.0 and main._foul_notice != "":
 			draw_string_outline(font, Vector2(0, 138), main._foul_notice, HORIZONTAL_ALIGNMENT_CENTER, 1280, 22, 5, Color(0.02, 0.04, 0.12))
