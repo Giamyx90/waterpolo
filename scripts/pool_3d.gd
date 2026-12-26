@@ -191,20 +191,26 @@ func _build_deck_and_stadium() -> void:
 		sm.roughness = 0.55
 		add_child(_make_box(Vector3(42.0, 0.18, 1.1), Vector3(0.0, y + 0.52, z + 0.1), sm, false))
 
-	# Pubblico olimpico animato sugli spalti (2 soli MultiMeshInstance3D -> 60fps WebGL2!)
+	# Pubblico olimpico realistico sugli spalti (4 soli MultiMeshInstance3D: busti, teste, capelli, braccia/gambe!)
 	_crowd_node = Node3D.new()
 	add_child(_crowd_node)
 	var body_pos: Array[Vector3] = []
 	var body_cols: Array[Color] = []
 	var head_pos: Array[Vector3] = []
 	var head_cols: Array[Color] = []
+	var hair_pos: Array[Vector3] = []
+	var hair_cols: Array[Color] = []
+	var limb_pos: Array[Vector3] = []
+	var limb_cols: Array[Color] = []
+
 	var fan_jerseys := [
-		Color(0.06, 0.44, 0.94),
-		Color(0.95, 0.97, 1.0),
-		Color(0.90, 0.16, 0.16),
-		Color(1.0, 0.84, 0.18),
-		Color(0.14, 0.68, 0.42),
-		Color(0.24, 0.28, 0.36),
+		Color(0.06, 0.42, 0.90),
+		Color(0.92, 0.95, 0.98),
+		Color(0.86, 0.16, 0.16),
+		Color(0.94, 0.78, 0.16),
+		Color(0.14, 0.62, 0.38),
+		Color(0.24, 0.28, 0.34),
+		Color(0.14, 0.22, 0.38),
 	]
 	var fan_skins := [
 		Color(0.90, 0.72, 0.57),
@@ -212,56 +218,57 @@ func _build_deck_and_stadium() -> void:
 		Color(0.66, 0.46, 0.33),
 		Color(0.94, 0.78, 0.64),
 	]
+	var fan_hair := [
+		Color(0.14, 0.10, 0.08),
+		Color(0.32, 0.20, 0.12),
+		Color(0.62, 0.48, 0.26),
+		Color(0.22, 0.22, 0.24),
+		Color(0.48, 0.48, 0.50),
+	]
+	var fan_pants := [
+		Color(0.12, 0.16, 0.26),
+		Color(0.20, 0.22, 0.25),
+		Color(0.32, 0.28, 0.24),
+	]
+
 	for step in range(5):
-		var by := 1.62 + step * 1.05
+		var by := 1.56 + step * 1.05
 		var bz := -16.0 - step * 1.65
 		var sx := -19.5
 		while sx <= 19.5:
-			if randf() < 0.85:
-				var jx := sx + randf_range(-0.18, 0.18)
+			if randf() < 0.86:
+				var jx := sx + randf_range(-0.16, 0.16)
+				var jcol: Color = fan_jerseys[randi() % fan_jerseys.size()]
+				var pcol: Color = fan_pants[randi() % fan_pants.size()]
 				body_pos.append(Vector3(jx, by, bz))
-				body_cols.append(fan_jerseys[randi() % fan_jerseys.size()])
-				head_pos.append(Vector3(jx, by + 0.48, bz))
+				body_cols.append(jcol)
+				head_pos.append(Vector3(jx, by + 0.48, bz + 0.02))
 				head_cols.append(fan_skins[randi() % fan_skins.size()])
-			sx += 1.04
+				hair_pos.append(Vector3(jx, by + 0.56, bz - 0.02))
+				hair_cols.append(fan_hair[randi() % fan_hair.size()])
+				# Braccia ai fianchi
+				limb_pos.append(Vector3(jx - 0.25, by + 0.02, bz + 0.04))
+				limb_cols.append(jcol)
+				limb_pos.append(Vector3(jx + 0.25, by + 0.02, bz + 0.04))
+				limb_cols.append(jcol)
+				# Gambe sedute sul gradone
+				limb_pos.append(Vector3(jx - 0.11, by - 0.34, bz + 0.26))
+				limb_cols.append(pcol)
+				limb_pos.append(Vector3(jx + 0.11, by - 0.34, bz + 0.26))
+				limb_cols.append(pcol)
+			sx += 1.02
 
-	var bmm := MultiMesh.new()
-	bmm.transform_format = MultiMesh.TRANSFORM_3D
-	bmm.use_colors = true
-	var tmesh := CylinderMesh.new()
-	tmesh.top_radius = 0.20; tmesh.bottom_radius = 0.24; tmesh.height = 0.68; tmesh.radial_segments = 6
-	bmm.mesh = tmesh
-	bmm.instance_count = body_pos.size()
-	for i in range(body_pos.size()):
-		bmm.set_instance_transform(i, Transform3D(Basis.IDENTITY, body_pos[i]))
-		bmm.set_instance_color(i, body_cols[i])
-	var bmmi := MultiMeshInstance3D.new()
-	bmmi.multimesh = bmm
-	var bm_mat := StandardMaterial3D.new()
-	bm_mat.vertex_color_use_as_albedo = true
-	bm_mat.roughness = 0.6
-	bmmi.material_override = bm_mat
-	bmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_crowd_node.add_child(bmmi)
+	var bmesh := BoxMesh.new(); bmesh.size = Vector3(0.42, 0.58, 0.26)
+	_crowd_node.add_child(_make_crowd_mm(bmesh, body_pos, body_cols, 0.65))
 
-	var hmm := MultiMesh.new()
-	hmm.transform_format = MultiMesh.TRANSFORM_3D
-	hmm.use_colors = true
-	var hmesh := SphereMesh.new()
-	hmesh.radius = 0.17; hmesh.height = 0.34; hmesh.radial_segments = 6; hmesh.rings = 4
-	hmm.mesh = hmesh
-	hmm.instance_count = head_pos.size()
-	for i in range(head_pos.size()):
-		hmm.set_instance_transform(i, Transform3D(Basis.IDENTITY, head_pos[i]))
-		hmm.set_instance_color(i, head_cols[i])
-	var hmmi := MultiMeshInstance3D.new()
-	hmmi.multimesh = hmm
-	var hm_mat := StandardMaterial3D.new()
-	hm_mat.vertex_color_use_as_albedo = true
-	hm_mat.roughness = 0.55
-	hmmi.material_override = hm_mat
-	hmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_crowd_node.add_child(hmmi)
+	var hmesh := SphereMesh.new(); hmesh.radius = 0.16; hmesh.height = 0.32; hmesh.radial_segments = 8; hmesh.rings = 5
+	_crowd_node.add_child(_make_crowd_mm(hmesh, head_pos, head_cols, 0.55))
+
+	var hair_m := SphereMesh.new(); hair_m.radius = 0.165; hair_m.height = 0.20; hair_m.radial_segments = 8; hair_m.rings = 4
+	_crowd_node.add_child(_make_crowd_mm(hair_m, hair_pos, hair_cols, 0.72))
+
+	var limb_m := BoxMesh.new(); limb_m.size = Vector3(0.13, 0.42, 0.15)
+	_crowd_node.add_child(_make_crowd_mm(limb_m, limb_pos, limb_cols, 0.65))
 
 	# Muro LED bordo campo lontano
 	var banner_mat := StandardMaterial3D.new()
@@ -452,6 +459,24 @@ func _build_zone_highlights() -> void:
 	highlight_5m_right = _make_box(Vector3(GameConstants.FIVE_M_DIST, 0.04, 15.8), Vector3(13.0 - GameConstants.FIVE_M_DIST * 0.5, 0.08, 0.0), m5, false)
 	highlight_5m_left.visible = false; highlight_5m_right.visible = false
 	add_child(highlight_5m_left); add_child(highlight_5m_right)
+
+func _make_crowd_mm(mesh: Mesh, positions: Array[Vector3], colors: Array[Color], rough: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = positions.size()
+	for i in range(positions.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i]))
+		mm.set_instance_color(i, colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = rough
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
 
 func _make_box(sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

@@ -46,32 +46,30 @@ func _ready() -> void:
 	add_child(_aura)
 
 func _make_water_polo_texture() -> ImageTexture:
-	# Pannelli realistici giallo / blu olimpico / rosso con cuciture nere in gomma ruvida
+	# Classica palla da pallanuoto ARANCIONE opaca con righe/scanalature nere in gomma ruvida!
 	var w := 256
 	var h := 128
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var col_yellow := Color(0.92, 0.78, 0.14)
-	var col_blue := Color(0.08, 0.36, 0.74)
-	var col_red := Color(0.78, 0.18, 0.16)
-	var col_seam := Color(0.10, 0.11, 0.13)
+	var col_orange := Color(0.95, 0.48, 0.08)
+	var col_seam := Color(0.06, 0.06, 0.08)
 
 	for y in range(h):
 		var v := float(y) / float(h)
 		for x in range(w):
 			var u := float(x) / float(w)
-			var panel_u := int(floorf(u * 6.0))
-			var seam_u := absf(fposmod(u * 6.0, 1.0) - 0.5)
-			var seam_v := absf(sin(v * PI) * fposmod(v * 3.0, 1.0) - 0.5)
-			var grain := sin(float(x * 19 + y * 37)) * 0.018 # micro-grip gomma opaca
-			var c := col_yellow
-			if panel_u % 3 == 1:
-				c = col_blue
-			elif panel_u % 3 == 2:
-				c = col_red
-			if seam_u > 0.455 or absf(v - 0.5) < 0.028 or (v < 0.10 or v > 0.90):
+			var panel_u := fposmod(u * 6.0, 1.0)
+			var dist_u := minf(panel_u, 1.0 - panel_u)
+			# Righe curve caratteristiche stile Mikasa da pallanuoto
+			var wave_eq := absf(v - 0.5 - sin(u * TAU * 3.0) * 0.04)
+			var polar := (v < 0.09 or v > 0.91)
+			var grain := sin(float(x * 19 + y * 37)) * 0.020 # micro-grip gomma opaca
+			var c := Color(
+				clampf(col_orange.r + grain, 0.0, 1.0),
+				clampf(col_orange.g + grain * 0.7, 0.0, 1.0),
+				clampf(col_orange.b + grain * 0.3, 0.0, 1.0)
+			)
+			if dist_u < 0.042 or wave_eq < 0.032 or polar:
 				c = col_seam
-			else:
-				c = Color(clampf(c.r + grain, 0.0, 1.0), clampf(c.g + grain, 0.0, 1.0), clampf(c.b + grain, 0.0, 1.0))
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
