@@ -383,8 +383,9 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 	var target_yaw := atan2(facing.x, facing.z)
 	_swim_pivot.rotation.y = lerp_angle(_swim_pivot.rotation.y, target_yaw, minf(1.0, delta * 12.0))
 
-	# Appena un giocatore si muove (spd > 0.28) scende ORIZZONTALE sull'acqua e NUOTA!
-	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.28 and (not has_ball) and role != "GK"
+	# Appena un giocatore si muove (anche CON la palla -> dribbling testa alta!) scende in posizione di nuoto!
+	var is_dribbling := (not is_excluded) and (not is_fouled_out) and has_ball and spd > 0.45 and charge_ratio < 0.05 and role != "GK"
+	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.28 and (not has_ball or is_dribbling) and role != "GK"
 	var target_pitch := 0.04
 	var target_model_y := -1.32
 	var target_pivot_y := -GameConstants.SWIMMER_Y
@@ -394,10 +395,15 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 		target_model_y = -1.28
 		target_pivot_y = -GameConstants.SWIMMER_Y + 0.04 + sin(_wake_time * 3.8 + number) * 0.03
 	elif is_swimming:
-		if is_backstroke:
+		if is_backstroke and not is_dribbling:
 			target_pitch = -1.36 # ORIZZONTALE a DORSO ALTO sull'acqua!
 			target_model_y = -1.18
 			target_pivot_y = -GameConstants.SWIMMER_Y + 0.06
+		elif is_dribbling:
+			# Dribbling pallanuoto: stile libero alto testa fuori per spingere avanti la palla con le braccia!
+			target_pitch = 1.18
+			target_model_y = -1.20
+			target_pivot_y = -GameConstants.SWIMMER_Y + 0.09
 		else:
 			target_pitch = 1.44 # ORIZZONTALE a STILE LIBERO ALTO sulla superficie dell'acqua!
 			target_model_y = -1.18
@@ -509,8 +515,10 @@ func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 			var h_pitch := 0.95 if is_backstroke else -1.18
 			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(h_pitch, -roll * 0.4, 0.0)))
 
-		_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(phase_l, 0.0, 0.95))
-		_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(phase_r, 0.0, -0.95))
+		# Bracciate ampie: se ha la palla (dribbling), braccia leggermente piu' aperte per accompagnare la palla!
+		var arm_flare := 0.72 if has_ball else 0.95
+		_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(phase_l, 0.0, arm_flare))
+		_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(phase_r, 0.0, -arm_flare))
 		if _idx_larm_l >= 0:
 			var bl := maxf(0.0, sin(phase_l)) * 0.72
 			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(bl, 0.0, 0.0)))
