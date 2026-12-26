@@ -23,7 +23,7 @@ const GOAL_DEPTH: float = 1.25
 # Fisica base (metri / secondi)
 const PLAYER_RADIUS: float = 0.56
 const BALL_RADIUS: float = 0.27
-const SWIMMER_Y: float = -1.22 # Altezza realistica con testa/spalle sopra il pelo dell'acqua
+const SWIMMER_Y: float = -0.82 # Stile libero/dorso ALTO: testa, spalle e braccia ben fuori dall'acqua!
 
 # Regole reali pallanuoto
 const TOTAL_QUARTERS: int = 4

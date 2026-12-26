@@ -10,6 +10,7 @@ enum GameState {
 	PENALTY_SHOT,
 	SPECIAL_CUTIN,
 	GOAL,
+	REPLAY,
 	GAME_OVER
 }
 
@@ -98,6 +99,12 @@ var _cutin_progress: float = 0.0
 var _goal_burst_done: bool = false
 var _last_ball_y: float = 0.0
 var _time: float = 0.0
+var _goal_net_side: int = 1
+
+# Buffer Replay automatico al rallentatore dopo ogni goal
+var _replay_frames: Array[Dictionary] = []
+var _replay_sample_acc: float = 0.0
+var _replay_cursor: float = 0.0
 
 # UI 2D
 var _ui_layer: CanvasLayer
@@ -634,8 +641,11 @@ func _set_state(new_state: GameState) -> void:
 			_cutin_progress = 0.0
 			_audio.play("special", -1.0, 1.0)
 		GameState.GOAL:
-			_state_timer = 1.9
+			_state_timer = 1.25
 			_goal_burst_done = false
+		GameState.REPLAY:
+			_replay_cursor = 0.0
+			_audio.play("select", -5.0, 0.85)
 		GameState.GAME_OVER:
 			_lbl_go_score.text = "%d  -  %d" % [_score_blue, _score_red]
 			_lbl_go_stats.text = "Falli: Azzurri %d  •  Sharks %d" % [_team_fouls_blue, _team_fouls_red]
@@ -680,6 +690,11 @@ func _setup_touch_controls() -> void:
 	]
 
 func _handle_touch_event(event: InputEvent) -> bool:
+	if _state == GameState.REPLAY:
+		if event is InputEventScreenTouch and event.pressed:
+			_finish_replay()
+			return true
+		return false
 	if _state == GameState.TITLE or _state == GameState.GAME_OVER or _paused:
 		return false
 	if event is InputEventScreenTouch:
@@ -781,6 +796,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_start_new_match()
 				return
 		if _paused:
+			return
+		if _state == GameState.REPLAY:
+			if kc == KEY_SPACE or kc == KEY_D or kc == KEY_ENTER or kc == KEY_KP_ENTER:
+				_finish_replay()
 			return
 		if _state == GameState.FREE_THROW and _foul_award_team == 0:
 			if kc == KEY_D:
@@ -889,20 +908,28 @@ func _process(delta: float) -> void:
 			_state_timer -= delta
 			if not _goal_burst_done:
 				_goal_burst_done = true
-				_spawn_burst(_ball.position, 22, GameConstants.GOLD, 5.5, 0.14)
-				_spawn_burst(_ball.position, 22, Color(0.88, 0.98, 1.0), 4.8, 0.16)
-			_ball.velocity *= pow(0.08, delta)
+				_spawn_burst(_ball.position, 14, GameConstants.GOLD, 4.8, 0.13)
+				_spawn_burst(_ball.position, 14, Color(0.88, 0.98, 1.0), 4.2, 0.14)
+			# Fisica rete: la palla resta TRATTENUTA dentro la porta invece di volare via!
+			_ball.velocity *= pow(0.04, delta)
+			_ball.velocity.y -= 9.5 * delta
 			_ball.position += _ball.velocity * delta
-			_ball.position.y = maxf(GameConstants.BALL_RADIUS, _ball.position.y)
+			var x_line := GameConstants.POOL_LEFT if _goal_net_side < 0 else GameConstants.POOL_RIGHT
+			var x_back := x_line + _goal_net_side * (GameConstants.GOAL_DEPTH - GameConstants.BALL_RADIUS)
+			_ball.position.x = clampf(_ball.position.x, minf(x_line, x_back), maxf(x_line, x_back))
+			_ball.position.z = clampf(_ball.position.z, -GameConstants.GOAL_HALF_W + GameConstants.BALL_RADIUS, GameConstants.GOAL_HALF_W - GameConstants.BALL_RADIUS)
+			_ball.position.y = clampf(_ball.position.y, GameConstants.BALL_RADIUS, GameConstants.GOAL_HEIGHT - GameConstants.BALL_RADIUS)
 			_ball.tick_visual(delta)
+			_record_replay_frame(delta)
 			for p in _players:
 				p.tick_visual(delta, false)
 			if _state_timer <= 0.0:
-				if _overtime:
-					_set_state(GameState.GAME_OVER)
+				if _replay_frames.size() >= 8:
+					_set_state(GameState.REPLAY)
 				else:
-					_reset_after_goal_positions(1 - _last_scorer)
-					_set_state(GameState.PLAYING)
+					_finish_replay()
+		GameState.REPLAY:
+			_tick_replay(delta)
 		GameState.PLAYING:
 			_tick_playing(delta)
 		GameState.GAME_OVER:
@@ -931,8 +958,12 @@ func _update_camera(delta: float) -> void:
 		target_pos = _cutin_shooter.position + Vector3(0.0, 3.4, 6.2)
 		target_look = _cutin_shooter.position + Vector3(0.0, 1.3, 0.0)
 	elif _state == GameState.GOAL:
-		target_pos = Vector3(_ball.position.x * 0.55, 7.6, 12.2)
-		target_look = Vector3(_ball.position.x * 0.85, 0.6, 0.0)
+		target_pos = Vector3(_ball.position.x * 0.55, 6.8, 11.4)
+		target_look = Vector3(_ball.position.x * 0.85, 0.65, 0.0)
+	elif _state == GameState.REPLAY:
+		var side := float(_goal_net_side)
+		target_pos = Vector3(_ball.position.x - side * 7.2, 4.6, 8.8)
+		target_look = Vector3(_ball.position.x, 0.65, _ball.position.z * 0.45)
 
 	var shake_v := Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * _shake * 0.32
 	_camera.position = _camera.position.lerp(target_pos, minf(1.0, delta * 4.5)) + shake_v
@@ -1124,6 +1155,58 @@ func _tick_playing(delta: float) -> void:
 	_check_2m_offside(delta)
 	_resolve_player_collisions()
 	_update_ball(delta)
+	_record_replay_frame(delta)
+
+func _record_replay_frame(delta: float) -> void:
+	_replay_sample_acc += delta
+	if _replay_sample_acc < 0.05:
+		return
+	_replay_sample_acc = 0.0
+	var p_data: Array[Dictionary] = []
+	for p in _players:
+		p_data.append({
+			"pos": p.position,
+			"facing": p.facing,
+			"vel": p.velocity,
+			"has_ball": p.has_ball,
+			"back": p.is_backstroke,
+		})
+	_replay_frames.append({
+		"ball_pos": _ball.position,
+		"ball_special": _ball.is_special,
+		"players": p_data,
+	})
+	while _replay_frames.size() > 68:
+		_replay_frames.pop_front()
+
+func _tick_replay(delta: float) -> void:
+	# Rallentatore 0.65x
+	_replay_cursor += delta * 13.0
+	var idx := int(_replay_cursor)
+	if idx >= _replay_frames.size():
+		_finish_replay()
+		return
+	var f: Dictionary = _replay_frames[idx]
+	_ball.position = f["ball_pos"]
+	_ball.is_special = bool(f["ball_special"])
+	_ball.tick_visual(delta * 0.65)
+	var pd: Array = f["players"]
+	for i in range(mini(_players.size(), pd.size())):
+		var p := _players[i]
+		p.position = pd[i]["pos"]
+		p.facing = pd[i]["facing"]
+		p.velocity = pd[i]["vel"]
+		p.has_ball = bool(pd[i]["has_ball"])
+		p.is_backstroke = bool(pd[i]["back"])
+		p.tick_visual(delta * 0.65, false)
+
+func _finish_replay() -> void:
+	_replay_frames.clear()
+	if _overtime:
+		_set_state(GameState.GAME_OVER)
+	else:
+		_reset_after_goal_positions(1 - _last_scorer)
+		_set_state(GameState.PLAYING)
 
 func _advance_quarter() -> void:
 	if _quarter < GameConstants.TOTAL_QUARTERS:
@@ -1557,8 +1640,11 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 			target = p.home_pos.lerp(Vector3(_ball.position.x, 0, _ball.position.z), 0.34)
 		var to_m := Vector3(target.x - p.position.x, 0, target.z - p.position.z)
 		var dir := to_m.normalized() if to_m.length() > 0.15 else Vector3.ZERO
+		var retreat := (dir.x * _get_attack_dir(p.team) < -0.35) and (_ball.holder != null and _ball.holder.team != p.team)
+		p.is_backstroke = retreat
 		if dir != Vector3.ZERO:
-			p.facing = p.facing.lerp(dir, minf(1.0, delta * 8.0)).normalized()
+			var face_target := Vector3(_ball.position.x - p.position.x, 0, _ball.position.z - p.position.z).normalized() if retreat else dir
+			p.facing = p.facing.lerp(face_target, minf(1.0, delta * 8.0)).normalized()
 		p.velocity = p.velocity.lerp(dir * minf(4.3 * spd_mult, to_m.length() * 3.5), minf(1.0, delta * 7.0))
 
 func _clamp_player_to_pool(p: Swimmer3D) -> void:
@@ -1710,7 +1796,8 @@ func _on_goal(scoring_team: int) -> void:
 		_score_blue += 1; _banner_text = "GOOOAL!!"; _banner_sub = "AZZURRI WAVE!"; _banner_color = GameConstants.BLUE_GLOW
 	else:
 		_score_red += 1; _banner_text = "GOOOAL!!"; _banner_sub = "CRIMSON SHARKS!"; _banner_color = GameConstants.RED_GLOW
-	_pool.trigger_net_ripple(-_get_goal_side(1 - scoring_team))
+	_goal_net_side = -_get_goal_side(1 - scoring_team)
+	_pool.trigger_net_ripple(_goal_net_side)
 	_ref_far.signal_goal(); _ref_near.signal_goal()
 	_shake = 1.6
 	_audio.play("goal", 0.0, 1.0 if scoring_team == 0 else 0.86)
@@ -1825,6 +1912,16 @@ class OverlayCanvas extends Node2D:
 			var move_name := "TIDAL CANNON!!" if main._cutin_team == 0 else "SHARK TORPEDO!!"
 			draw_string_outline(font, Vector2(0, 382), move_name, HORIZONTAL_ALIGNMENT_CENTER, 1280, 68, 12, Color(0.02, 0.04, 0.12))
 			draw_string(font, Vector2(0, 382), move_name, HORIZONTAL_ALIGNMENT_CENTER, 1280, 68, GameConstants.GOLD)
+
+		elif main._state == GameState.REPLAY:
+			draw_rect(Rect2(0, 0, 1280, 44), Color(0.0, 0.0, 0.0, 0.72), true)
+			draw_rect(Rect2(0, 676, 1280, 44), Color(0.0, 0.0, 0.0, 0.72), true)
+			var pulse := 0.5 + 0.5 * sin(main._time * 10.0)
+			draw_circle(Vector2(54, 118), 9.0, Color(1.0, 0.18, 0.18, 0.55 + pulse * 0.45))
+			draw_string_outline(font, Vector2(72, 127), "REPLAY GOL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, 5, Color(0, 0, 0))
+			draw_string(font, Vector2(72, 127), "REPLAY GOL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, Color.WHITE)
+			draw_string_outline(font, Vector2(0, 706), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, 4, Color(0, 0, 0))
+			draw_string(font, Vector2(0, 706), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, GameConstants.GOLD)
 
 		elif main._state == GameState.QUARTER_START or main._state == GameState.GOAL or main._state == GameState.FOUL_PAUSE:
 			var col: Color = main._banner_color

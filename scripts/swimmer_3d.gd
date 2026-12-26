@@ -32,6 +32,8 @@ var goal_dive_timer: float = 0.0
 
 var _model_root: Node3D
 var _skeleton: Skeleton3D
+var is_backstroke: bool = false
+var is_replay_override: bool = false
 var _idx_head: int = -1
 var _idx_spine2: int = -1
 var _idx_uarm_l: int = -1
@@ -258,18 +260,30 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 	var target_yaw := atan2(facing.x, facing.z)
 	_model_root.rotation.y = lerp_angle(_model_root.rotation.y, target_yaw, minf(1.0, delta * 12.0))
 
-	# POSTURA DA NUOTO REALE:
-	# - Quando nuota (spd > 0.8 e senza palla): corpo inclinato in avanti in stile libero testa alta!
-	# - Quando ha la palla o fa il portiere: assetto verticale a bicicletta (eggbeater) fuori dall'acqua!
-	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.85 and (not has_ball) and role != "GK"
-	var target_pitch := 1.08 if is_swimming else (0.14 if spd > 0.6 else 0.04)
+	# POSTURA DA NUOTO REALE (ben sopra il pelo dell'acqua!):
+	# - Quando nuota in avanti: stile libero alto a testa alta (testa, spalle e braccia fuori!)
+	# - Quando arretra in difesa (is_backstroke): dorso alto guardando sempre la palla!
+	# - Quando ha la palla o fa il portiere: assetto verticale a bicicletta (eggbeater)!
+	var is_swimming := (not is_excluded) and (not is_fouled_out) and spd > 0.75 and (not has_ball) and role != "GK"
+	var target_pitch := 0.04
+	var float_y := 0.02
 	if is_excluded or is_fouled_out:
 		target_pitch = 0.0
-		_model_root.position.y = 1.35
+		_model_root.position.y = 0.96
+	elif is_swimming:
+		if is_backstroke:
+			target_pitch = -0.82 # dorso alto!
+			float_y = 0.24
+		else:
+			target_pitch = 0.96 # stile libero alto testa fuori!
+			float_y = 0.22
+		_model_root.position.y = float_y + sin(_wake_time * 4.5 + number) * 0.04
 	else:
-		var float_y := -0.08 if is_swimming else 0.02
-		_model_root.position.y = float_y + sin(_wake_time * 4.2 + number) * 0.04
-	_model_root.rotation.x = lerpf(_model_root.rotation.x, target_pitch - throw_anim * 0.25, minf(1.0, delta * 7.5))
+		target_pitch = 0.12 if spd > 0.5 else 0.04
+		_model_root.position.y = 0.06 + sin(_wake_time * 4.0 + number) * 0.035
+
+	if not is_replay_override:
+		_model_root.rotation.x = lerpf(_model_root.rotation.x, target_pitch - throw_anim * 0.25, minf(1.0, delta * 8.0))
 
 	# ANIMAZIONE SCHELETRICA DI NUOTO (bracciate alternate stile libero / tiro pallanuoto!)
 	_animate_swim_skeleton(is_swimming, spd)
@@ -310,24 +324,25 @@ func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 		return
 
 	if is_swimming:
-		# VERO STILE LIBERO A TESTA ALTA (bracciata alternata + rollio del busto + testa alta!)
-		var s_l := swim_phase
-		var s_r := swim_phase + PI
+		# VERO STILE LIBERO ALTO o DORSO ALTO!
+		var stroke_dir := -1.0 if is_backstroke else 1.0
+		var s_l := swim_phase * stroke_dir
+		var s_r := (swim_phase + PI) * stroke_dir
 		var roll := sin(swim_phase) * 0.24
 		if _idx_spine2 >= 0:
-			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(-0.15, roll, 0.0)))
+			_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(-0.14 * stroke_dir, roll, 0.0)))
 		if _idx_head >= 0:
-			# Testa sollevata per guardare sempre il pallone come nella vera pallanuoto!
-			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(-0.78, -roll * 0.6, 0.0)))
+			var head_pitch := 0.52 if is_backstroke else -0.78
+			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head * Quaternion.from_euler(Vector3(head_pitch, -roll * 0.5, 0.0)))
 		if _idx_uarm_l >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_uarm_l, _rest_uarm_l * Quaternion.from_euler(Vector3(s_l, 0.0, -0.35)))
 		if _idx_larm_l >= 0:
-			var bend_l := maxf(0.0, sin(s_l)) * 0.75
+			var bend_l := maxf(0.0, sin(s_l)) * 0.65
 			_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(bend_l, 0.0, 0.0)))
 		if _idx_uarm_r >= 0:
 			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(s_r, 0.0, 0.35)))
 		if _idx_larm_r >= 0:
-			var bend_r := maxf(0.0, sin(s_r)) * 0.75
+			var bend_r := maxf(0.0, sin(s_r)) * 0.65
 			_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(bend_r, 0.0, 0.0)))
 	else:
 		# EGGBEATER (assetto a bicicletta in acqua): braccio sinistro sostiene, destro alza per il tiro!

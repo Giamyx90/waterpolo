@@ -297,15 +297,60 @@ func _create_goal(side: int) -> MeshInstance3D:
 	add_child(_make_box(Vector3(0.12, h, 0.12), Vector3(x_back, h * 0.5, hw), frame_mat))
 	add_child(_make_box(Vector3(0.12, 0.12, hw * 2.0), Vector3(x_back, h, 0.0), frame_mat))
 
-	# Rete traslucida
-	var net_mat := StandardMaterial3D.new()
-	net_mat.albedo_color = Color(0.90, 0.96, 1.0, 0.34)
-	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	net_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Rete 3D vera a maglie bianche (MultiMeshInstance3D: nitida e leggerissima su WebGL2!)
+	var net_node := Node3D.new()
+	var net_bg := StandardMaterial3D.new()
+	net_bg.albedo_color = Color(0.92, 0.96, 1.0, 0.16)
+	net_bg.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	net_bg.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var net_node := _make_box(Vector3(GameConstants.GOAL_DEPTH, h, hw * 2.0), Vector3((x_line + x_back) * 0.5, h * 0.5, 0.0), net_mat, false)
-	add_child(net_node)
-	return net_node
+	var net_origin := Vector3((x_line + x_back) * 0.5, h * 0.5, 0.0)
+	var net_mesh_bg := _make_box(Vector3(GameConstants.GOAL_DEPTH, h, hw * 2.0), net_origin, net_bg, false)
+	add_child(net_mesh_bg)
+
+	var cord_transforms: Array[Transform3D] = []
+	var thick := 0.024
+	# Maglie posteriori (verticali + orizzontali)
+	for i in range(1, 13):
+		var z := lerpf(-hw, hw, float(i) / 13.0)
+		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, h, thick)), Vector3(x_back, h * 0.5, z) - net_origin))
+	for j in range(1, 5):
+		var y := lerpf(0.0, h, float(j) / 5.0)
+		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, thick, hw * 2.0)), Vector3(x_back, y, 0.0) - net_origin))
+	# Maglie tetto (orizzontali + laterali)
+	for i in range(1, 13):
+		var z := lerpf(-hw, hw, float(i) / 13.0)
+		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(GameConstants.GOAL_DEPTH, thick, thick)), Vector3((x_line + x_back) * 0.5, h, z) - net_origin))
+	for k in range(1, 5):
+		var x := lerpf(x_line, x_back, float(k) / 5.0)
+		cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, thick, hw * 2.0)), Vector3(x, h, 0.0) - net_origin))
+		# Maglie laterali (sinistra e destra)
+		for sz in [-hw, hw]:
+			cord_transforms.append(Transform3D(Basis.from_scale(Vector3(thick, h, thick)), Vector3(x, h * 0.5, sz) - net_origin))
+	for j in range(1, 5):
+		var y := lerpf(0.0, h, float(j) / 5.0)
+		for sz in [-hw, hw]:
+			cord_transforms.append(Transform3D(Basis.from_scale(Vector3(GameConstants.GOAL_DEPTH, thick, thick)), Vector3((x_line + x_back) * 0.5, y, sz) - net_origin))
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var unit_box := BoxMesh.new()
+	unit_box.size = Vector3.ONE
+	mm.mesh = unit_box
+	mm.instance_count = cord_transforms.size()
+	for ci in range(cord_transforms.size()):
+		mm.set_instance_transform(ci, cord_transforms[ci])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var cord_mat := StandardMaterial3D.new()
+	cord_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.90)
+	cord_mat.roughness = 0.45
+	mmi.material_override = cord_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	net_mesh_bg.add_child(mmi)
+
+	# Compensazione posizione per effetto rete che si gonfia
+	return net_mesh_bg
 
 func _build_zone_highlights() -> void:
 	var m2 := StandardMaterial3D.new()
