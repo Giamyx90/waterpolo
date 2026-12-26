@@ -33,9 +33,9 @@ const EXCLUSION_DURATION: float = 20.0
 const MAX_PERSONAL_FOULS: int = 3
 const OFFSIDE_2M_GRACE: float = 2.4
 
-# Pozzetti espulsione 3D sui bordi superiori
-const BLUE_EXCL_POS: Vector3 = Vector3(-9.5, 0.15, -9.25)
-const RED_EXCL_POS: Vector3 = Vector3(9.5, 0.15, -9.25)
+# Pozzetti espulsione 3D IN ACQUA (angoli regolamentari dietro la linea di fondo/lato!)
+const BLUE_EXCL_POS: Vector3 = Vector3(-11.2, 0.0, -6.95)
+const RED_EXCL_POS: Vector3 = Vector3(11.2, 0.0, -6.95)
 
 # Colori tema
 const BLUE_MAIN: Color = Color(0.09, 0.52, 0.96)

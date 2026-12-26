@@ -162,16 +162,24 @@ func _build_deck_and_stadium() -> void:
 		add_child(_make_box(Vector3(0.55, 0.14, deck_side_len), Vector3(sx, 0.18, -deck_side_z), coping_mat))
 		add_child(_make_box(Vector3(0.55, 0.14, deck_side_len), Vector3(sx, 0.18, deck_side_z), coping_mat))
 
-	# Pozzetti espulsioni sul bordo superiore
+	# Pozzetti espulsioni REALI IN ACQUA negli angoli della vasca (delimitati da corda galleggiante!)
 	var blue_box := StandardMaterial3D.new()
-	blue_box.albedo_color = GameConstants.BLUE_MAIN
-	blue_box.roughness = 0.35
-	add_child(_make_box(Vector3(3.4, 0.06, 1.5), Vector3(-9.5, 0.18, -9.25), blue_box, false))
+	blue_box.albedo_color = Color(0.09, 0.52, 0.96, 0.34)
+	blue_box.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	add_child(_make_box(Vector3(2.8, 0.03, 1.8), Vector3(-11.4, 0.09, -6.95), blue_box, false))
+	var blue_rope := StandardMaterial3D.new()
+	blue_rope.albedo_color = GameConstants.BLUE_MAIN
+	add_child(_make_box(Vector3(2.8, 0.09, 0.10), Vector3(-11.4, 0.09, -6.05), blue_rope, false))
+	add_child(_make_box(Vector3(0.10, 0.09, 1.8), Vector3(-10.0, 0.09, -6.95), blue_rope, false))
 
 	var red_box := StandardMaterial3D.new()
-	red_box.albedo_color = GameConstants.RED_MAIN
-	red_box.roughness = 0.35
-	add_child(_make_box(Vector3(3.4, 0.06, 1.5), Vector3(9.5, 0.18, -9.25), red_box, false))
+	red_box.albedo_color = Color(0.92, 0.20, 0.20, 0.34)
+	red_box.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	add_child(_make_box(Vector3(2.8, 0.03, 1.8), Vector3(11.4, 0.09, -6.95), red_box, false))
+	var red_rope := StandardMaterial3D.new()
+	red_rope.albedo_color = GameConstants.RED_MAIN
+	add_child(_make_box(Vector3(2.8, 0.09, 0.10), Vector3(11.4, 0.09, -6.05), red_rope, false))
+	add_child(_make_box(Vector3(0.10, 0.09, 1.8), Vector3(10.0, 0.09, -6.95), red_rope, false))
 
 	# Tribune olimpiche sul lato lontano
 	var conc_mat := StandardMaterial3D.new()

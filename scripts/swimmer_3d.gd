@@ -389,9 +389,10 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 	var target_model_y := -1.32
 	var target_pivot_y := -GameConstants.SWIMMER_Y
 	if is_excluded or is_fouled_out:
-		target_pitch = 0.0
-		target_model_y = 0.0
-		target_pivot_y = 0.0
+		# L'espulso resta IN ACQUA nel pozzetto d'angolo in posizione verticale!
+		target_pitch = 0.05
+		target_model_y = -1.28
+		target_pivot_y = -GameConstants.SWIMMER_Y + 0.04 + sin(_wake_time * 3.8 + number) * 0.03
 	elif is_swimming:
 		if is_backstroke:
 			target_pitch = -1.36 # ORIZZONTALE a DORSO ALTO sull'acqua!

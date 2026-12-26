@@ -1264,7 +1264,9 @@ func _update_exclusions(delta: float) -> void:
 					_audio.play("select", -5.0, 1.2)
 			var base := GameConstants.BLUE_EXCL_POS if p.team == 0 else GameConstants.RED_EXCL_POS
 			var slot := b_idx if p.team == 0 else r_idx
-			p.position = Vector3(base.x - 0.9 + slot * 0.95, 0.15, base.z)
+			var sx := base.x + (slot * 0.72 if p.team == 0 else -slot * 0.72)
+			p.position = Vector3(sx, GameConstants.SWIMMER_Y, base.z)
+			p.facing = Vector3(0.0, 0.0, 1.0)
 			p.velocity = Vector3.ZERO
 			if p.team == 0: b_idx += 1
 			else: r_idx += 1
