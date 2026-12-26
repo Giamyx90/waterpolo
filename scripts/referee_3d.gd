@@ -5,7 +5,9 @@ var deck_z: float = -9.1
 var look_dir: float = 1.0 # +1 guarda verso +Z (piscina), -1 guarda verso -Z
 
 var _model: Node3D
-var _anim_player: AnimationPlayer
+var _skeleton: Skeleton3D
+var _idx_uarm_r: int = -1
+var _rest_uarm_r: Quaternion = Quaternion.IDENTITY
 var _card_mesh: MeshInstance3D
 var _flag_mesh: MeshInstance3D
 var _signal_timer: float = 0.0
@@ -24,50 +26,55 @@ func setup(p_z: float, p_look_dir: float, athlete_scene: PackedScene) -> void:
 	var white_mat := StandardMaterial3D.new()
 	white_mat.albedo_color = Color(0.95, 0.96, 0.98)
 	white_mat.roughness = 0.35
+	_paint_referee(_model, white_mat)
 
-	var dark_mat := StandardMaterial3D.new()
-	dark_mat.albedo_color = Color(0.14, 0.18, 0.24)
-	dark_mat.roughness = 0.55
+	_skeleton = _find_skeleton(_model)
+	if _skeleton != null:
+		_idx_uarm_r = _skeleton.find_bone("upperarm_r")
+		if _idx_uarm_r >= 0:
+			_rest_uarm_r = _skeleton.get_bone_rest(_idx_uarm_r).basis.get_rotation_quaternion()
 
-	_paint_referee(_model, white_mat, dark_mat)
-	_anim_player = _find_anim_player(_model)
-	_play_anim("idle")
+		var attach := BoneAttachment3D.new()
+		attach.bone_name = "hand_r"
+		_skeleton.add_child(attach)
 
-	_flag_mesh = MeshInstance3D.new()
-	var fbox := BoxMesh.new()
-	fbox.size = Vector3(0.04, 0.42, 0.42)
-	_flag_mesh.mesh = fbox
-	_flag_mesh.material_override = white_mat
-	_flag_mesh.position = Vector3(0.45, 1.85, 0.22 * look_dir)
-	_flag_mesh.visible = false
-	add_child(_flag_mesh)
+		_flag_mesh = MeshInstance3D.new()
+		var fbox := BoxMesh.new()
+		fbox.size = Vector3(0.04, 0.38, 0.38)
+		_flag_mesh.mesh = fbox
+		_flag_mesh.material_override = white_mat
+		_flag_mesh.position = Vector3(0.0, 0.22, 0.0)
+		_flag_mesh.visible = false
+		_flag_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		attach.add_child(_flag_mesh)
 
-	_card_mesh = MeshInstance3D.new()
-	var cbox := BoxMesh.new()
-	cbox.size = Vector3(0.24, 0.34, 0.04)
-	_card_mesh.mesh = cbox
-	_card_mesh.position = Vector3(-0.42, 2.05, 0.0)
-	_card_mesh.visible = false
-	add_child(_card_mesh)
+		_card_mesh = MeshInstance3D.new()
+		var cbox := BoxMesh.new()
+		cbox.size = Vector3(0.20, 0.28, 0.03)
+		_card_mesh.mesh = cbox
+		_card_mesh.position = Vector3(0.0, 0.24, 0.08)
+		_card_mesh.visible = false
+		_card_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		attach.add_child(_card_mesh)
 
 func signal_foul(card_type: int = 0) -> void:
 	_signal_timer = 2.2
-	_flag_mesh.visible = true
-	if card_type > 0:
-		var cm := StandardMaterial3D.new()
-		cm.albedo_color = Color(0.98, 0.14, 0.14) if card_type == 2 else Color(1.0, 0.88, 0.10)
-		cm.emission_enabled = true
-		cm.emission = cm.albedo_color
-		cm.emission_energy_multiplier = 0.9
-		_card_mesh.material_override = cm
-		_card_mesh.visible = true
-	else:
-		_card_mesh.visible = false
+	if _flag_mesh != null:
+		_flag_mesh.visible = (card_type == 0)
+	if _card_mesh != null:
+		if card_type > 0:
+			var cm := StandardMaterial3D.new()
+			cm.albedo_color = Color(0.98, 0.14, 0.14) if card_type == 2 else Color(1.0, 0.88, 0.10)
+			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_card_mesh.material_override = cm
+			_card_mesh.visible = true
+		else:
+			_card_mesh.visible = false
 
 func signal_goal() -> void:
 	_signal_timer = 1.9
-	_flag_mesh.visible = true
-	_card_mesh.visible = false
+	if _flag_mesh != null: _flag_mesh.visible = true
+	if _card_mesh != null: _card_mesh.visible = false
 
 func tick(delta: float, ball_x: float) -> void:
 	_time += delta
@@ -75,37 +82,32 @@ func tick(delta: float, ball_x: float) -> void:
 	var old_x := position.x
 	position.x = lerpf(position.x, tx, minf(1.0, delta * 3.6))
 	var moving := absf(position.x - old_x) > 0.015
-	_play_anim("walk" if moving else "idle")
+	_model.position.y = absf(sin(_time * 8.0)) * (0.04 if moving else 0.0)
 
 	if _signal_timer > 0.0:
 		_signal_timer -= delta
-		_flag_mesh.rotation.z = sin(_time * 18.0) * 0.45
+		if _skeleton != null and _idx_uarm_r >= 0:
+			_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r * Quaternion.from_euler(Vector3(-2.6, 0.0, 0.25 + sin(_time * 12.0) * 0.15)))
 		if _signal_timer <= 0.0:
-			_flag_mesh.visible = false
-			_card_mesh.visible = false
+			if _flag_mesh != null: _flag_mesh.visible = false
+			if _card_mesh != null: _card_mesh.visible = false
+			if _skeleton != null and _idx_uarm_r >= 0:
+				_skeleton.set_bone_pose_rotation(_idx_uarm_r, _rest_uarm_r)
 
-func _paint_referee(node: Node, mat_a: Material, _mat_b: Material) -> void:
+func _paint_referee(node: Node, mat_a: Material) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		mi.material_override = mat_a
+		if mi.name.to_lower().contains("superhero"):
+			mi.material_override = mat_a
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in node.get_children():
-		_paint_referee(c, mat_a, _mat_b)
+		_paint_referee(c, mat_a)
 
-func _find_anim_player(node: Node) -> AnimationPlayer:
-	if node is AnimationPlayer:
-		return node as AnimationPlayer
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
 	for c in node.get_children():
-		var found := _find_anim_player(c)
-		if found != null:
-			return found
+		var f := _find_skeleton(c)
+		if f != null:
+			return f
 	return null
-
-func _play_anim(hint: String) -> void:
-	if _anim_player == null:
-		return
-	for a in _anim_player.get_animation_list():
-		if a.to_lower().contains(hint):
-			if _anim_player.current_animation != a:
-				_anim_player.play(a, 0.2)
-			return
