@@ -181,7 +181,7 @@ func _build_water_wake() -> void:
 	puff_mesh.height = 0.08
 	puff_mesh.radial_segments = 8
 	puff_mesh.rings = 4
-	for i in range(4):
+	for i in range(2):
 		var puff := MeshInstance3D.new()
 		puff.mesh = puff_mesh
 		puff.material_override = foam_mat

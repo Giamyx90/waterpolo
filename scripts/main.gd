@@ -67,8 +67,8 @@ var _shot_clock: float = GameConstants.SHOT_CLOCK_DURATION
 var _possession_team: int = -1
 var _team_fouls_blue: int = 0
 var _team_fouls_red: int = 0
-var _blue_man_up: int = 4
-var _red_man_up: int = 4
+var _blue_man_up: int = 7
+var _red_man_up: int = 7
 
 # Stato fallo / tiro libero / rigore
 var _foul_award_team: int = 0
@@ -282,34 +282,41 @@ func _setup_world() -> void:
 	add_child(_foul_ring)
 
 func _setup_teams() -> void:
+	# Formazione olimpica REALE 7 vs 7 (1 Portiere + 6 giocatori di movimento)
 	var b_homes := [
-		Vector3(-11.4, 0, 0.0),
-		Vector3(-6.0, 0, -3.5),
-		Vector3(-6.0, 0, 3.5),
-		Vector3(-2.6, 0, 0.0),
+		Vector3(-11.4, 0, 0.0),  # 1: Portiere
+		Vector3(-7.6, 0, -4.6),  # 2: Ala difensiva sx
+		Vector3(-7.6, 0, 4.6),   # 3: Ala difensiva dx
+		Vector3(-4.2, 0, -5.6),  # 4: Ala sinistra
+		Vector3(-4.2, 0, 5.6),   # 5: Ala destra
+		Vector3(-2.6, 0, -1.6),  # 6: Regista
+		Vector3(-2.0, 0, 1.4),   # 7: Centroboa / Capitano
 	]
 	var r_homes := [
 		Vector3(11.4, 0, 0.0),
-		Vector3(6.0, 0, -3.5),
-		Vector3(6.0, 0, 3.5),
-		Vector3(2.6, 0, 0.0),
+		Vector3(7.6, 0, -4.6),
+		Vector3(7.6, 0, 4.6),
+		Vector3(4.2, 0, -5.6),
+		Vector3(4.2, 0, 5.6),
+		Vector3(2.6, 0, -1.6),
+		Vector3(2.0, 0, 1.4),
 	]
 
-	for i in range(4):
+	for i in range(7):
 		var role := "GK" if i == 0 else "FIELD"
 		var pb := Swimmer3D.new()
 		add_child(pb)
-		pb.setup(0, role, i + 1, b_homes[i], _athlete_scene, i == 3)
+		pb.setup(0, role, i + 1, b_homes[i], _athlete_scene, i == 6)
 		_players.append(pb)
 		_blue_team.append(pb)
 
 		var pr := Swimmer3D.new()
 		add_child(pr)
-		pr.setup(1, role, i + 1, r_homes[i], _athlete_scene, i == 3)
+		pr.setup(1, role, i + 1, r_homes[i], _athlete_scene, i == 6)
 		_players.append(pr)
 		_red_team.append(pr)
 
-	_select_player(_blue_team[3])
+	_select_player(_blue_team[6])
 
 func _get_goal_side(team: int) -> int:
 	if team == 0:
@@ -351,7 +358,7 @@ func _setup_ui() -> void:
 	top_bar.add_child(lbl_b_name)
 	_lbl_team_a_name = lbl_b_name
 
-	_lbl_man_up_blue = _make_label("4v4", 13, Color(0.85, 0.96, 1.0), HORIZONTAL_ALIGNMENT_LEFT)
+	_lbl_man_up_blue = _make_label("7v7", 13, Color(0.85, 0.96, 1.0), HORIZONTAL_ALIGNMENT_LEFT)
 	_lbl_man_up_blue.position = Vector2(122, 10)
 	_lbl_man_up_blue.size = Vector2(64, 22)
 	top_bar.add_child(_lbl_man_up_blue)
@@ -381,7 +388,7 @@ func _setup_ui() -> void:
 	_lbl_score_red.size = Vector2(64, 52)
 	top_bar.add_child(_lbl_score_red)
 
-	_lbl_man_up_red = _make_label("4v4", 13, Color(1.0, 0.85, 0.80), HORIZONTAL_ALIGNMENT_RIGHT)
+	_lbl_man_up_red = _make_label("7v7", 13, Color(1.0, 0.85, 0.80), HORIZONTAL_ALIGNMENT_RIGHT)
 	_lbl_man_up_red.position = Vector2(574, 10)
 	_lbl_man_up_red.size = Vector2(64, 22)
 	top_bar.add_child(_lbl_man_up_red)
@@ -697,9 +704,10 @@ func _start_new_match() -> void:
 
 func _setup_anthem_lineup() -> void:
 	_ball.reset_center()
-	for i in range(4):
-		_blue_team[i].reset_to_pos(Vector3(-4.8 + i * 1.15, 0, -2.5), Vector3(0, 0, 1))
-		_red_team[i].reset_to_pos(Vector3(1.4 + i * 1.15, 0, -2.5), Vector3(0, 0, 1))
+	for i in range(_blue_team.size()):
+		_blue_team[i].reset_to_pos(Vector3(-7.6 + i * 1.02, 0, -2.5), Vector3(0, 0, 1))
+	for i in range(_red_team.size()):
+		_red_team[i].reset_to_pos(Vector3(1.4 + i * 1.02, 0, -2.5), Vector3(0, 0, 1))
 
 func _start_quarter_one() -> void:
 	if _anthem_player != null:
@@ -716,15 +724,16 @@ func _setup_swim_off_positions() -> void:
 	_ball.reset_center()
 	_charging_shot = false; _shot_charge = 0.0
 	_shot_clock = GameConstants.SHOT_CLOCK_DURATION
-	var zs := [0.0, -4.0, 4.0, 0.0]
-	for i in range(4):
+	var zs := [0.0, -5.8, 5.8, -3.6, 3.6, -1.5, 1.5]
+	var home_dx := [1.2, 5.4, 5.4, 8.6, 8.6, 10.4, 11.0]
+	for i in range(_blue_team.size()):
 		var bx := _get_own_goal_x(0) + _get_attack_dir(0) * (1.2 if i == 0 else 1.8)
 		var rx := _get_own_goal_x(1) + _get_attack_dir(1) * (1.2 if i == 0 else 1.8)
-		_blue_team[i].home_pos = Vector3(_get_own_goal_x(0) + _get_attack_dir(0) * (1.2 if i == 0 else (6.5 if i < 3 else 10.2)), 0, zs[i])
-		_red_team[i].home_pos = Vector3(_get_own_goal_x(1) + _get_attack_dir(1) * (1.2 if i == 0 else (6.5 if i < 3 else 10.2)), 0, zs[i])
+		_blue_team[i].home_pos = Vector3(_get_own_goal_x(0) + _get_attack_dir(0) * home_dx[i], 0, zs[i])
+		_red_team[i].home_pos = Vector3(_get_own_goal_x(1) + _get_attack_dir(1) * home_dx[i], 0, zs[i])
 		_blue_team[i].reset_to_pos(Vector3(bx, 0, zs[i]), Vector3(_get_attack_dir(0), 0, 0))
 		_red_team[i].reset_to_pos(Vector3(rx, 0, zs[i]), Vector3(_get_attack_dir(1), 0, 0))
-	_select_best_available_blue(_blue_team[3])
+	_select_best_available_blue(_blue_team[6])
 
 func _reset_after_goal_positions(kickoff_team: int) -> void:
 	_pool.set_zone_highlights(0, 0)
@@ -732,7 +741,7 @@ func _reset_after_goal_positions(kickoff_team: int) -> void:
 	_shot_clock = GameConstants.SHOT_CLOCK_DURATION
 	_possession_team = kickoff_team
 	_ball.reset_center()
-	for i in range(4):
+	for i in range(_blue_team.size()):
 		_blue_team[i].reset_to_pos(_blue_team[i].home_pos, Vector3(_get_attack_dir(0), 0, 0))
 		_red_team[i].reset_to_pos(_red_team[i].home_pos, Vector3(_get_attack_dir(1), 0, 0))
 	var starter := _get_active_field_player(_blue_team if kickoff_team == 0 else _red_team)
@@ -1131,8 +1140,8 @@ func _update_camera(delta: float) -> void:
 		target_pos = Vector3(sin(ang) * 18.0, 9.8, cos(ang) * 16.5)
 		target_look = Vector3(0.0, 0.3, 0.0)
 	elif _state == GameState.ANTHEM:
-		var pan_x := lerpf(-4.2, -1.2, 1.0 - _state_timer / 4.2) if _anthem_phase == 0 else lerpf(1.2, 4.6, 1.0 - _state_timer / 4.2)
-		target_pos = Vector3(pan_x, 3.6, 6.2)
+		var pan_x := lerpf(-7.2, -1.6, 1.0 - _state_timer / 4.2) if _anthem_phase == 0 else lerpf(1.6, 7.2, 1.0 - _state_timer / 4.2)
+		target_pos = Vector3(pan_x, 4.2, 7.8)
 		target_look = Vector3(pan_x, 0.65, -2.5)
 	elif _state == GameState.FREE_THROW and _foul_can_shoot_direct and _foul_give_ball_to != null:
 		var dir := _get_attack_dir(_foul_award_team)
@@ -1566,7 +1575,10 @@ func _award_penalty(award_team: int, culprit: Swimmer3D) -> void:
 	var idx := 0
 	for p in _players:
 		if p != shooter and p != gk and not p.is_excluded and not p.is_fouled_out:
-			p.position = Vector3(pen_x - dir * (2.4 + (idx % 2) * 1.4), GameConstants.SWIMMER_Y, -5.0 + idx * 1.8)
+			var row := idx % 2
+			var col := idx / 2
+			p.position = Vector3(pen_x - dir * (2.6 + row * 1.6), GameConstants.SWIMMER_Y, -5.5 + col * 2.1)
+			_clamp_player_to_pool(p)
 			idx += 1
 
 	_banner_text = "RIGORE DAI 5M!"
