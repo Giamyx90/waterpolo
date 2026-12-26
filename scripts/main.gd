@@ -1129,6 +1129,8 @@ func _tick_playing(delta: float) -> void:
 
 	_update_human_player(delta)
 	_pass_target = _find_best_pass_target(_active_player) if (_ball.holder == _active_player) else null
+	for p in _players:
+		p.is_pass_target = (p == _pass_target)
 
 	for p in _players:
 		if p != _active_player and not p.is_excluded and not p.is_fouled_out:
@@ -1160,7 +1162,7 @@ func _tick_playing(delta: float) -> void:
 
 func _record_replay_frame(delta: float) -> void:
 	_replay_sample_acc += delta
-	if _replay_sample_acc < 0.05:
+	if _replay_sample_acc < 0.033:
 		return
 	_replay_sample_acc = 0.0
 	var p_data: Array[Dictionary] = []
@@ -1177,29 +1179,32 @@ func _record_replay_frame(delta: float) -> void:
 		"ball_special": _ball.is_special,
 		"players": p_data,
 	})
-	while _replay_frames.size() > 68:
+	while _replay_frames.size() > 96:
 		_replay_frames.pop_front()
 
 func _tick_replay(delta: float) -> void:
-	# Rallentatore 0.65x
-	_replay_cursor += delta * 13.0
-	var idx := int(_replay_cursor)
-	if idx >= _replay_frames.size():
+	# Replay fluido con INTERPOLAZIONE lineare tra frame (rallentatore 0.62x senza scatti!)
+	_replay_cursor += delta * 18.5
+	var i0 := int(floorf(_replay_cursor))
+	if i0 >= _replay_frames.size() - 1:
 		_finish_replay()
 		return
-	var f: Dictionary = _replay_frames[idx]
-	_ball.position = f["ball_pos"]
-	_ball.is_special = bool(f["ball_special"])
-	_ball.tick_visual(delta * 0.65)
-	var pd: Array = f["players"]
-	for i in range(mini(_players.size(), pd.size())):
+	var frac := _replay_cursor - float(i0)
+	var f0: Dictionary = _replay_frames[i0]
+	var f1: Dictionary = _replay_frames[i0 + 1]
+	_ball.position = (f0["ball_pos"] as Vector3).lerp(f1["ball_pos"] as Vector3, frac)
+	_ball.is_special = bool(f0["ball_special"])
+	_ball.tick_visual(delta * 0.62)
+	var pd0: Array = f0["players"]
+	var pd1: Array = f1["players"]
+	for i in range(mini(_players.size(), mini(pd0.size(), pd1.size()))):
 		var p := _players[i]
-		p.position = pd[i]["pos"]
-		p.facing = pd[i]["facing"]
-		p.velocity = pd[i]["vel"]
-		p.has_ball = bool(pd[i]["has_ball"])
-		p.is_backstroke = bool(pd[i]["back"])
-		p.tick_visual(delta * 0.65, false)
+		p.position = (pd0[i]["pos"] as Vector3).lerp(pd1[i]["pos"] as Vector3, frac)
+		p.facing = (pd0[i]["facing"] as Vector3).lerp(pd1[i]["facing"] as Vector3, frac).normalized()
+		p.velocity = (pd0[i]["vel"] as Vector3).lerp(pd1[i]["vel"] as Vector3, frac)
+		p.has_ball = bool(pd0[i]["has_ball"])
+		p.is_backstroke = bool(pd0[i]["back"])
+		p.tick_visual(delta * 0.62, false)
 
 func _finish_replay() -> void:
 	_replay_frames.clear()
@@ -1398,14 +1403,14 @@ func _update_human_player(delta: float) -> void:
 
 	if input_dir.length() > 0.12:
 		input_dir = input_dir.limit_length(1.0)
-		p.facing = p.facing.lerp(input_dir.normalized(), minf(1.0, delta * 14.0)).normalized()
+		p.facing = p.facing.lerp(input_dir.normalized(), minf(1.0, delta * 16.5)).normalized()
 	else:
 		input_dir = Vector3.ZERO
 
-	var spd := 5.2
-	if p.has_ball: spd = 4.4 if not _charging_shot else 2.2
-	if p.dash_timer > 0.0: spd = 8.4
-	p.velocity = p.velocity.lerp(input_dir * spd, minf(1.0, delta * (8.5 if input_dir != Vector3.ZERO else 4.8)))
+	var spd := 5.8
+	if p.has_ball: spd = 4.9 if not _charging_shot else 2.5
+	if p.dash_timer > 0.0: spd = 9.0
+	p.velocity = p.velocity.lerp(input_dir * spd, minf(1.0, delta * (13.5 if input_dir != Vector3.ZERO else 6.0)))
 
 func _handle_dash() -> void:
 	if _active_player == null or _active_player.stun_timer > 0.0 or _active_player.dash_cooldown > 0.0 or _active_player.stamina < 20.0:
@@ -1462,7 +1467,7 @@ func _handle_pass_or_switch() -> void:
 		if target != null:
 			var diff := Vector3(target.position.x - passer.position.x, 0, target.position.z - passer.position.z)
 			var dir := diff.normalized()
-			_release_ball(passer, dir * clampf(9.2 + diff.length() * 0.45, 9.2, 15.0) + Vector3(0, 2.4, 0))
+			_release_ball(passer, dir * clampf(11.2 + diff.length() * 0.48, 11.2, 16.8) + Vector3(0, 2.2, 0))
 			passer.facing = dir; passer.throw_anim = 1.0
 			_audio.play("pass", -3.0, randf_range(0.95, 1.12))
 			_spirit_blue = minf(100.0, _spirit_blue + 5.0)
