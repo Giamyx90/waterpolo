@@ -42,9 +42,13 @@ func _process(delta: float) -> void:
 	_ripple_left = maxf(0.0, _ripple_left - delta * 1.4)
 	_ripple_right = maxf(0.0, _ripple_right - delta * 1.4)
 	if net_left != null:
-		net_left.scale.x = 1.0 + sin(_time * 28.0) * _ripple_left * 0.22
+		var bulge_l := absf(sin(_time * 18.0)) * _ripple_left * 0.48 + _ripple_left * 0.28
+		net_left.scale.x = 1.0 + bulge_l
+		net_left.position.x = (-13.0 - GameConstants.GOAL_DEPTH * 0.5) - bulge_l * 0.42
 	if net_right != null:
-		net_right.scale.x = 1.0 + sin(_time * 28.0) * _ripple_right * 0.22
+		var bulge_r := absf(sin(_time * 18.0)) * _ripple_right * 0.48 + _ripple_right * 0.28
+		net_right.scale.x = 1.0 + bulge_r
+		net_right.position.x = (13.0 + GameConstants.GOAL_DEPTH * 0.5) + bulge_r * 0.42
 	_crowd_cheer = maxf(0.0, _crowd_cheer - delta)
 	if _crowd_node != null:
 		var bounce := absf(sin(_time * (12.0 if _crowd_cheer > 0.0 else 2.2))) * (0.28 if _crowd_cheer > 0.0 else 0.03)
@@ -98,11 +102,17 @@ func _build_basin() -> void:
 	wall_mat.albedo_color = Color(0.18, 0.62, 0.84)
 	wall_mat.roughness = 0.28
 
-	# 4 pareti interne della vasca
+	# 4 pareti interne della vasca (pareti di fondo aperte dietro le porte!)
+	var end_side_len := 8.2 - GameConstants.GOAL_HALF_W
+	var end_side_z := GameConstants.GOAL_HALF_W + end_side_len * 0.5
 	add_child(_make_box(Vector3(26.6, GameConstants.POOL_DEPTH + 0.3, 0.4), Vector3(0.0, -GameConstants.POOL_DEPTH * 0.5, -8.2), wall_mat, false))
 	add_child(_make_box(Vector3(26.6, GameConstants.POOL_DEPTH + 0.3, 0.4), Vector3(0.0, -GameConstants.POOL_DEPTH * 0.5, 8.2), wall_mat, false))
-	add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, 16.8), Vector3(-13.2, -GameConstants.POOL_DEPTH * 0.5, 0.0), wall_mat, false))
-	add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, 16.8), Vector3(13.2, -GameConstants.POOL_DEPTH * 0.5, 0.0), wall_mat, false))
+	for sx in [-13.2, 13.2]:
+		add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, end_side_len), Vector3(sx, -GameConstants.POOL_DEPTH * 0.5, -end_side_z), wall_mat, false))
+		add_child(_make_box(Vector3(0.4, GameConstants.POOL_DEPTH + 0.3, end_side_len), Vector3(sx, -GameConstants.POOL_DEPTH * 0.5, end_side_z), wall_mat, false))
+	# Prolungamento vasca dietro la linea di porta (acqua aperta fin dentro la rete!)
+	add_child(_make_box(Vector3(1.8, 0.4, GameConstants.GOAL_HALF_W * 2.0 + 0.4), Vector3(-13.8, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false))
+	add_child(_make_box(Vector3(1.8, 0.4, GameConstants.GOAL_HALF_W * 2.0 + 0.4), Vector3(13.8, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false))
 
 	# Corsie blu scure sul fondo
 	var lane_mat := StandardMaterial3D.new()
@@ -130,20 +140,27 @@ func _build_deck_and_stadium() -> void:
 	deck_mat.albedo_color = Color(0.76, 0.81, 0.86)
 	deck_mat.roughness = 0.72
 
-	# Bordo piscina piastrellato
+	# Bordo piscina piastrellato (aperto dentro le porte: NESSUN gradino davanti o dentro la rete!)
 	add_child(_make_box(Vector3(38.0, 0.35, 5.5), Vector3(0.0, -0.02, -10.85), deck_mat))
 	add_child(_make_box(Vector3(38.0, 0.35, 5.5), Vector3(0.0, -0.02, 10.85), deck_mat))
-	add_child(_make_box(Vector3(6.0, 0.35, 16.6), Vector3(-16.1, -0.02, 0.0), deck_mat))
-	add_child(_make_box(Vector3(6.0, 0.35, 16.6), Vector3(16.1, -0.02, 0.0), deck_mat))
+	var deck_side_len := 8.5 - GameConstants.GOAL_HALF_W
+	var deck_side_z := GameConstants.GOAL_HALF_W + deck_side_len * 0.5
+	for sx in [-16.1, 16.1]:
+		add_child(_make_box(Vector3(6.0, 0.35, deck_side_len), Vector3(sx, -0.02, -deck_side_z), deck_mat))
+		add_child(_make_box(Vector3(6.0, 0.35, deck_side_len), Vector3(sx, -0.02, deck_side_z), deck_mat))
+	# Deck dietro la rete della porta (lasciando libero x in [-14.4, 14.4])
+	add_child(_make_box(Vector3(4.6, 0.35, GameConstants.GOAL_HALF_W * 2.0 + 0.2), Vector3(-16.8, -0.02, 0.0), deck_mat))
+	add_child(_make_box(Vector3(4.6, 0.35, GameConstants.GOAL_HALF_W * 2.0 + 0.2), Vector3(16.8, -0.02, 0.0), deck_mat))
 
-	# Bordo in marmo bianco attorno alla vasca
+	# Bordo in marmo bianco attorno alla vasca (interrotto sulla bocca della porta!)
 	var coping_mat := StandardMaterial3D.new()
 	coping_mat.albedo_color = Color(0.92, 0.94, 0.96)
 	coping_mat.roughness = 0.42
 	add_child(_make_box(Vector3(27.0, 0.14, 0.55), Vector3(0.0, 0.18, -8.25), coping_mat))
 	add_child(_make_box(Vector3(27.0, 0.14, 0.55), Vector3(0.0, 0.18, 8.25), coping_mat))
-	add_child(_make_box(Vector3(0.55, 0.14, 17.0), Vector3(-13.25, 0.18, 0.0), coping_mat))
-	add_child(_make_box(Vector3(0.55, 0.14, 17.0), Vector3(13.25, 0.18, 0.0), coping_mat))
+	for sx in [-13.25, 13.25]:
+		add_child(_make_box(Vector3(0.55, 0.14, deck_side_len), Vector3(sx, 0.18, -deck_side_z), coping_mat))
+		add_child(_make_box(Vector3(0.55, 0.14, deck_side_len), Vector3(sx, 0.18, deck_side_z), coping_mat))
 
 	# Pozzetti espulsioni sul bordo superiore
 	var blue_box := StandardMaterial3D.new()

@@ -911,13 +911,23 @@ func _process(delta: float) -> void:
 				_goal_burst_done = true
 				_spawn_burst(_ball.position, 14, GameConstants.GOLD, 4.8, 0.13)
 				_spawn_burst(_ball.position, 14, Color(0.88, 0.98, 1.0), 4.2, 0.14)
-			# Fisica rete: la palla resta TRATTENUTA dentro la porta invece di volare via!
-			_ball.velocity *= pow(0.04, delta)
-			_ball.velocity.y -= 9.5 * delta
+			# Fisica rete: la palla ENTRA fino in fondo alla porta e gonfia la rete!
+			_ball.velocity.x *= pow(0.35, delta)
+			_ball.velocity.z *= pow(0.28, delta)
+			_ball.velocity.y -= 10.5 * delta
 			_ball.position += _ball.velocity * delta
 			var x_line := GameConstants.POOL_LEFT if _goal_net_side < 0 else GameConstants.POOL_RIGHT
 			var x_back := x_line + _goal_net_side * (GameConstants.GOAL_DEPTH - GameConstants.BALL_RADIUS)
-			_ball.position.x = clampf(_ball.position.x, minf(x_line, x_back), maxf(x_line, x_back))
+			var min_x := minf(x_line, x_back)
+			var max_x := maxf(x_line, x_back)
+			if (_goal_net_side > 0 and _ball.position.x >= x_back) or (_goal_net_side < 0 and _ball.position.x <= x_back):
+				_ball.position.x = x_back
+				if absf(_ball.velocity.x) > 1.2:
+					_pool.trigger_net_ripple(_goal_net_side)
+					_ball.velocity.x = -_ball.velocity.x * 0.28
+				else:
+					_ball.velocity.x = 0.0
+			_ball.position.x = clampf(_ball.position.x, min_x, max_x)
 			_ball.position.z = clampf(_ball.position.z, -GameConstants.GOAL_HALF_W + GameConstants.BALL_RADIUS, GameConstants.GOAL_HALF_W - GameConstants.BALL_RADIUS)
 			_ball.position.y = clampf(_ball.position.y, GameConstants.BALL_RADIUS, GameConstants.GOAL_HEIGHT - GameConstants.BALL_RADIUS)
 			_ball.tick_visual(delta)
