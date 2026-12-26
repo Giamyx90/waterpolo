@@ -1923,13 +1923,44 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 		if p == closest and (_ball.holder == null or _ball.holder.team != p.team):
 			target = Vector3(_ball.position.x, 0, _ball.position.z)
 		elif _ball.holder != null and _ball.holder.team == p.team:
-			var tx := p.home_pos.x + _get_attack_dir(p.team) * 4.4
+			# MODULO REALE 3-3 PALLANUOTO IN ATTACCO (Centroboa ai 2m, Ali ai 2.8m, Esterni/Regista sui 5-6m!)
 			var ex := _get_enemy_goal_x(p.team)
-			if absf(tx - ex) < GameConstants.TWO_M_DIST + 0.6:
-				tx = ex - _get_attack_dir(p.team) * (GameConstants.TWO_M_DIST + 0.85)
-			target = Vector3(clampf(tx, -10.5, 10.5), 0, clampf(p.home_pos.z + sin(_time * 1.5 + p.number) * 1.2, -6.5, 6.5))
+			var ad := _get_attack_dir(p.team)
+			match p.number:
+				7: # Centroboa (sempre centrato sulla linea dei 2m senza finire in fuorigioco!)
+					target = Vector3(ex - ad * (GameConstants.TWO_M_DIST + 0.45), 0, sin(_time * 1.4) * 0.65)
+				4: # Ala sinistra (lato 2.8m)
+					target = Vector3(ex - ad * (GameConstants.TWO_M_DIST + 0.9), 0, -5.2)
+				5: # Ala destra (lato 2.8m)
+					target = Vector3(ex - ad * (GameConstants.TWO_M_DIST + 0.9), 0, 5.2)
+				2: # Esterno sinistro (perimetro 5-6m)
+					target = Vector3(ex - ad * 5.6, 0, -3.7 + sin(_time * 1.2) * 0.45)
+				3: # Esterno destro (perimetro 5-6m)
+					target = Vector3(ex - ad * 5.6, 0, 3.7 - sin(_time * 1.2) * 0.45)
+				6: # Regista / Centrale (oltre i 5m per tiro libero / regia)
+					target = Vector3(ex - ad * 6.5, 0, sin(_time * 0.9) * 0.85)
+				_:
+					target = Vector3(ex - ad * 6.0, 0, p.home_pos.z)
 		else:
-			target = p.home_pos.lerp(Vector3(_ball.position.x, 0, _ball.position.z), 0.34)
+			# DIFESA REALE: Marcatore sul centroboa (2m), ali ai 2.6m, linea difensiva sui 5-6m!
+			var ox := _get_own_goal_x(p.team)
+			var ad := _get_attack_dir(p.team)
+			var opp_pit := _red_team[6] if p.team == 0 else _blue_team[6]
+			match p.number:
+				7: # Difensore del centroboa: sempre tra il boa avversario e la propria porta
+					target = Vector3(clampf(opp_pit.position.x - ad * 0.85, ox + ad * 1.6 if ad > 0 else ox - 5.2, ox + ad * 5.2 if ad > 0 else ox - 1.6), 0, clampf(opp_pit.position.z * 0.85, -2.5, 2.5))
+				4: # Copertura ala sinistra
+					target = Vector3(ox + ad * 2.6, 0, -4.8)
+				5: # Copertura ala destra
+					target = Vector3(ox + ad * 2.6, 0, 4.8)
+				2: # Perimetro difensivo sinistro (5m)
+					target = Vector3(ox + ad * 5.2, 0, -3.2)
+				3: # Perimetro difensivo destro (5m)
+					target = Vector3(ox + ad * 5.2, 0, 3.2)
+				6: # Centrale difensivo (5.8m)
+					target = Vector3(ox + ad * 5.8, 0, clampf(_ball.position.z * 0.45, -2.4, 2.4))
+				_:
+					target = p.home_pos.lerp(Vector3(_ball.position.x, 0, _ball.position.z), 0.30)
 		var to_m := Vector3(target.x - p.position.x, 0, target.z - p.position.z)
 		var dir := to_m.normalized() if to_m.length() > 0.15 else Vector3.ZERO
 		var retreat := (dir.x * _get_attack_dir(p.team) < -0.35) and (_ball.holder != null and _ball.holder.team != p.team)
