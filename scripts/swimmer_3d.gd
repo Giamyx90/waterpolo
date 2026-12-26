@@ -51,8 +51,6 @@ var _selection_ring: MeshInstance3D
 var _pass_ring: MeshInstance3D
 var _offside_ring: MeshInstance3D
 var _wake_ring: MeshInstance3D
-var _wake_v_left: MeshInstance3D
-var _wake_v_right: MeshInstance3D
 var _foam_puffs: Array[MeshInstance3D] = []
 var _card_mesh: MeshInstance3D
 var _card_timer: float = 0.0
@@ -160,28 +158,12 @@ func _build_water_wake() -> void:
 	_wake_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.04, 0.0)
 	add_child(_wake_ring)
 
-	# Scia a V bianca sulla superficie dell'acqua dietro chi nuota
+	# Schiumetta bianca leggera attorno alle spalle/braccia (niente aste/frecce a V rigide!)
 	var foam_mat := StandardMaterial3D.new()
 	foam_mat.albedo_color = Color(0.93, 0.98, 1.0, 0.62)
 	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-	for side in [-1.0, 1.0]:
-		var blade := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.16, 0.025, 1.45)
-		blade.mesh = bm
-		blade.material_override = foam_mat
-		blade.position = Vector3(side * 0.42, -GameConstants.SWIMMER_Y + 0.055, -0.78)
-		blade.rotation.y = side * -0.40
-		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(blade)
-		if side < 0.0:
-			_wake_v_left = blade
-		else:
-			_wake_v_right = blade
-
-	# Schiumetta bianca leggera attorno alle spalle/braccia
 	var puff_mesh := SphereMesh.new()
 	puff_mesh.radius = 0.16
 	puff_mesh.height = 0.08
@@ -443,23 +425,6 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 	if active_in_water:
 		var ws := 0.85 + fmod(_wake_time * (0.95 + spd * 0.24) + number * 0.3, 0.90)
 		_wake_ring.scale = Vector3(ws, 1.0, ws)
-
-	var show_wake := active_in_water and spd > 0.9
-	_wake_v_left.visible = show_wake
-	_wake_v_right.visible = show_wake
-	if show_wake:
-		var wyaw := target_yaw
-		var wlen := clampf(0.65 + spd * 0.16, 0.7, 1.65)
-		var back := Vector3(-sin(wyaw), 0.0, -cos(wyaw))
-		var right := Vector3(cos(wyaw), 0.0, -sin(wyaw))
-		var base_y := -GameConstants.SWIMMER_Y + 0.055
-		_wake_v_left.position = back * (0.48 + wlen * 0.4) - right * (0.38 + sin(_wake_time * 10.0) * 0.05) + Vector3(0, base_y, 0)
-		_wake_v_left.rotation.y = wyaw + 0.42
-		_wake_v_left.scale = Vector3(1.0, 1.0, wlen)
-
-		_wake_v_right.position = back * (0.48 + wlen * 0.4) + right * (0.38 + sin(_wake_time * 10.0 + 1.0) * 0.05) + Vector3(0, base_y, 0)
-		_wake_v_right.rotation.y = wyaw - 0.42
-		_wake_v_right.scale = Vector3(1.0, 1.0, wlen)
 
 	# Schiumetta bianca prodotta dalle bracciate
 	for i in range(_foam_puffs.size()):
