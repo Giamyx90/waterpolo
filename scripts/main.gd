@@ -72,6 +72,16 @@ var _charging_shot: bool = false
 var _shot_charge: float = 0.0
 var _pass_target: Swimmer3D = null
 
+# Controlli Mobile Touch (Joystick virtuale + pulsanti multi-touch)
+var _touch_ui_enabled: bool = false
+var _joy_finger: int = -1
+var _joy_center: Vector2 = Vector2(138.0, 565.0)
+var _joy_knob: Vector2 = Vector2(138.0, 565.0)
+var _joy_radius: float = 72.0
+var _touch_move: Vector2 = Vector2.ZERO
+var _touch_buttons: Array[Dictionary] = []
+var _btn_touch_toggle: Button
+
 # Banner & Cut-in
 var _last_scorer: int = 0
 var _banner_text: String = ""
@@ -357,6 +367,8 @@ func _setup_ui() -> void:
 	_gameover_panel = _build_gameover_panel()
 	_ui_layer.add_child(_gameover_panel)
 
+	_setup_touch_controls()
+
 func _build_title_panel() -> Control:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -634,7 +646,118 @@ func _set_state(new_state: GameState) -> void:
 				_lbl_go_title.add_theme_color_override("font_color", GameConstants.RED_GLOW)
 				_audio.play("hit", -2.0, 0.85)
 
+func _setup_touch_controls() -> void:
+	_touch_ui_enabled = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+	# Pulsante piccolo per attivare/disattivare comandi touch anche su PC/tablet
+	_btn_touch_toggle = Button.new()
+	_btn_touch_toggle.text = "TOUCH: ON" if _touch_ui_enabled else "TOUCH: OFF"
+	_btn_touch_toggle.position = Vector2(1148, 92)
+	_btn_touch_toggle.size = Vector2(112, 28)
+	_btn_touch_toggle.add_theme_font_size_override("font_size", 12)
+	_btn_touch_toggle.add_theme_stylebox_override("normal", _make_panel_style(Color(0.05, 0.14, 0.26, 0.85), GameConstants.BLUE_GLOW, 1))
+	_btn_touch_toggle.add_theme_color_override("font_color", Color.WHITE)
+	_btn_touch_toggle.pressed.connect(func():
+		_touch_ui_enabled = not _touch_ui_enabled
+		_btn_touch_toggle.text = "TOUCH: ON" if _touch_ui_enabled else "TOUCH: OFF"
+		if not _touch_ui_enabled:
+			_joy_finger = -1
+			_touch_move = Vector2.ZERO
+			_joy_knob = _joy_center
+	)
+	_hud_root.add_child(_btn_touch_toggle)
+
+	# Definizione pulsanti touch multi-finger (lato destro)
+	_touch_buttons = [
+		{"id": "shoot", "label": "TIRA\nDIF (D)", "pos": Vector2(1152, 560), "r": 54.0, "col": Color(0.96, 0.30, 0.22), "finger": -1},
+		{"id": "pass", "label": "PASSA\n(S)", "pos": Vector2(1038, 608), "r": 46.0, "col": Color(0.14, 0.62, 0.98), "finger": -1},
+		{"id": "cross", "label": "CROSS\n(A)", "pos": Vector2(1042, 496), "r": 42.0, "col": Color(0.18, 0.78, 0.56), "finger": -1},
+		{"id": "special", "label": "SPECIAL\n(SP)", "pos": Vector2(1162, 442), "r": 42.0, "col": Color(1.0, 0.82, 0.18), "finger": -1},
+		{"id": "foul", "label": "FALLO\n(Q)", "pos": Vector2(944, 594), "r": 38.0, "col": Color(0.86, 0.20, 0.42), "finger": -1},
+		{"id": "dash", "label": "SCATTO", "pos": Vector2(944, 502), "r": 36.0, "col": Color(0.28, 0.86, 1.0), "finger": -1},
+	]
+
+func _handle_touch_event(event: InputEvent) -> bool:
+	if _state == GameState.TITLE or _state == GameState.GAME_OVER or _paused:
+		return false
+	if event is InputEventScreenTouch:
+		# Al primo tocco su qualsiasi dispositivo, mostra automaticamente i comandi touch
+		if event.pressed and not _touch_ui_enabled:
+			_touch_ui_enabled = true
+			if _btn_touch_toggle != null:
+				_btn_touch_toggle.text = "TOUCH: ON"
+		var pos: Vector2 = event.position
+		if event.pressed:
+			# Controlla i pulsanti touch a destra
+			for b in _touch_buttons:
+				if pos.distance_to(b["pos"]) <= float(b["r"]) + 14.0 and int(b["finger"]) == -1:
+					b["finger"] = event.index
+					_trigger_touch_button_down(String(b["id"]))
+					return true
+			# Altrimenti se lato sinistro inferiore -> Joystick virtuale
+			if pos.x < 420.0 and pos.y > 320.0 and _joy_finger == -1:
+				_joy_finger = event.index
+				_joy_center = Vector2(clampf(pos.x, 96.0, 260.0), clampf(pos.y, 450.0, 620.0))
+				_joy_knob = _joy_center
+				_touch_move = Vector2.ZERO
+				return true
+		else:
+			if event.index == _joy_finger:
+				_joy_finger = -1
+				_joy_knob = _joy_center
+				_touch_move = Vector2.ZERO
+				return true
+			for b in _touch_buttons:
+				if int(b["finger"]) == event.index:
+					b["finger"] = -1
+					_trigger_touch_button_up(String(b["id"]))
+					return true
+	elif event is InputEventScreenDrag:
+		if event.index == _joy_finger:
+			var d: Vector2 = event.position - _joy_center
+			if d.length() > _joy_radius:
+				d = d.normalized() * _joy_radius
+			_joy_knob = _joy_center + d
+			_touch_move = d / _joy_radius
+			return true
+	return false
+
+func _trigger_touch_button_down(bid: String) -> void:
+	if _state == GameState.FREE_THROW and _foul_award_team == 0:
+		match bid:
+			"shoot":
+				if _foul_can_shoot_direct:
+					_charging_shot = true; _shot_charge = 0.0
+				else:
+					_audio.play("hit", -4.0, 1.05)
+					_foul_notice = "DENTRO I 5m: DEVI PASSARE O CROSSARE!"
+					_foul_notice_timer = 1.6
+			"pass":
+				_handle_pass_or_switch(); _pool.set_zone_highlights(0, 0); _set_state(GameState.PLAYING)
+			"cross":
+				_handle_cross(); _pool.set_zone_highlights(0, 0); _set_state(GameState.PLAYING)
+		return
+	if _state == GameState.PENALTY_SHOT and _penalty_team == 0:
+		if bid == "shoot" or bid == "special":
+			_charging_shot = true; _shot_charge = 0.0
+		return
+	if _state == GameState.PLAYING:
+		match bid:
+			"shoot": _on_primary_pressed()
+			"pass": _handle_pass_or_switch()
+			"cross": _handle_cross()
+			"foul": _handle_heavy_foul()
+			"special": _try_player_special()
+			"dash": _handle_dash()
+
+func _trigger_touch_button_up(bid: String) -> void:
+	if (bid == "shoot" or (bid == "special" and _state == GameState.PENALTY_SHOT)) and _charging_shot:
+		_release_shot()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_handle_touch_event(event)
+		return
 	if not (event is InputEventKey):
 		return
 	var kc: int = event.keycode
@@ -858,12 +981,12 @@ func _tick_free_throw(delta: float) -> void:
 		return
 
 	if _foul_award_team == 0:
-		var aim := Vector3.ZERO
+		var aim := Vector3(_touch_move.x, 0.0, _touch_move.y)
 		if Input.is_key_pressed(KEY_LEFT): aim.x -= 1.0
 		if Input.is_key_pressed(KEY_RIGHT): aim.x += 1.0
 		if Input.is_key_pressed(KEY_UP): aim.z -= 1.0
 		if Input.is_key_pressed(KEY_DOWN): aim.z += 1.0
-		if aim != Vector3.ZERO:
+		if aim.length() > 0.12:
 			taker.facing = taker.facing.lerp(aim.normalized(), minf(1.0, delta * 12.0)).normalized()
 		if _charging_shot:
 			_shot_charge = minf(1.0, _shot_charge + delta * 1.45)
@@ -907,7 +1030,7 @@ func _tick_penalty_shot(delta: float) -> void:
 
 	if shooter != null:
 		if _penalty_team == 0:
-			var dz := 0.0
+			var dz := _touch_move.y * 0.7
 			if Input.is_key_pressed(KEY_UP): dz -= 0.7
 			if Input.is_key_pressed(KEY_DOWN): dz += 0.7
 			shooter.facing = Vector3(_get_attack_dir(0), 0, dz).normalized()
@@ -1181,15 +1304,17 @@ func _update_human_player(delta: float) -> void:
 	if p.tackle_timer > 0.0:
 		return
 
-	var input_dir := Vector3.ZERO
+	var input_dir := Vector3(_touch_move.x, 0.0, _touch_move.y)
 	if Input.is_key_pressed(KEY_LEFT): input_dir.x -= 1.0
 	if Input.is_key_pressed(KEY_RIGHT): input_dir.x += 1.0
 	if Input.is_key_pressed(KEY_UP): input_dir.z -= 1.0
 	if Input.is_key_pressed(KEY_DOWN): input_dir.z += 1.0
 
-	if input_dir.length_squared() > 0.0:
-		input_dir = input_dir.normalized()
-		p.facing = p.facing.lerp(input_dir, minf(1.0, delta * 14.0)).normalized()
+	if input_dir.length() > 0.12:
+		input_dir = input_dir.limit_length(1.0)
+		p.facing = p.facing.lerp(input_dir.normalized(), minf(1.0, delta * 14.0)).normalized()
+	else:
+		input_dir = Vector3.ZERO
 
 	var spd := 5.2
 	if p.has_ball: spd = 4.4 if not _charging_shot else 2.2
@@ -1716,3 +1841,29 @@ class OverlayCanvas extends Node2D:
 		elif main._state == GameState.PENALTY_SHOT and main._penalty_team == 0:
 			draw_string_outline(font, Vector2(0, 138), "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio", HORIZONTAL_ALIGNMENT_CENTER, 1280, 24, 6, Color(0.02, 0.04, 0.12))
 			draw_string(font, Vector2(0, 138), "RIGORE DAI 5M!  Mira con Frecce e tieni D / Spazio", HORIZONTAL_ALIGNMENT_CENTER, 1280, 24, GameConstants.GOLD)
+
+		# Disegno comandi MOBILE TOUCH (Joystick virtuale + pulsanti)
+		if main._touch_ui_enabled and main._state != GameState.TITLE and main._state != GameState.GAME_OVER:
+			var jc: Vector2 = main._joy_center
+			var jk: Vector2 = main._joy_knob
+			var jr: float = main._joy_radius
+			draw_circle(jc, jr, Color(0.04, 0.12, 0.24, 0.34))
+			draw_arc(jc, jr, 0, TAU, 36, Color(0.85, 0.96, 1.0, 0.58), 3.0)
+			draw_circle(jk, 30.0, Color(0.28, 0.85, 1.0, 0.65))
+			draw_arc(jk, 30.0, 0, TAU, 24, Color(1, 1, 1, 0.9), 2.5)
+
+			for b in main._touch_buttons:
+				var bp: Vector2 = b["pos"]
+				var br: float = float(b["r"])
+				var bc: Color = b["col"]
+				var pressed: bool = int(b["finger"]) != -1
+				var is_spec: bool = String(b["id"]) == "special"
+				var spec_ready: bool = is_spec and main._spirit_blue >= 50.0 and main._ball.holder != null and main._ball.holder.team == 0
+				var alpha := 0.72 if pressed else (0.58 if spec_ready else 0.36)
+				draw_circle(bp, br, Color(bc.r, bc.g, bc.b, alpha))
+				draw_arc(bp, br, 0, TAU, 28, GameConstants.GOLD if spec_ready else Color(1, 1, 1, 0.78), 3.5 if spec_ready else 2.2)
+				var lines := String(b["label"]).split("\n")
+				for li in range(lines.size()):
+					var ly := bp.y - (lines.size() - 1) * 7.0 + li * 15.0 + 4.0
+					draw_string_outline(font, Vector2(bp.x - br, ly), lines[li], HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, 13, 3, Color(0, 0, 0, 0.9))
+					draw_string(font, Vector2(bp.x - br, ly), lines[li], HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, 13, Color.WHITE)
