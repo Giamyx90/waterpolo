@@ -58,45 +58,107 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.11, 0.34, 0.68)
-	sky_mat.sky_horizon_color = Color(0.58, 0.78, 0.94)
-	sky_mat.ground_bottom_color = Color(0.10, 0.22, 0.34)
-	sky_mat.ground_horizon_color = Color(0.45, 0.65, 0.80)
+	sky_mat.sky_top_color = Color(0.08, 0.28, 0.64)
+	sky_mat.sky_horizon_color = Color(0.56, 0.78, 0.94)
+	sky_mat.ground_bottom_color = Color(0.08, 0.18, 0.30)
+	sky_mat.ground_horizon_color = Color(0.46, 0.66, 0.82)
+	sky_mat.sun_angle_max = 18.0
 	sky.sky_material = sky_mat
+
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.68
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = false
+	env.ambient_light_energy = 0.62
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+
+	# ACES Filmic Tonemapping + Color Grading olimpico TV
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.04
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.12
+	env.adjustment_brightness = 1.02
+
+	# Atmospheric Distance Fog leggera per profondita' sulle tribune (WebGL2 friendly!)
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.56, 0.76, 0.92)
+	env.fog_density = 0.0085
+	env.fog_sky_affect = 0.18
+
+	env.glow_enabled = false # Mantenuto off su WebGL2 per 60 FPS stabili
 
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
-	sun.light_color = Color(1.0, 0.97, 0.90)
-	sun.light_energy = 1.45
-	sun.shadow_enabled = false
-	add_child(sun)
+	# Illuminazione stadio a 3 punti (Key calda + Fill fredda + Rim Light per silhouette!)
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-52.0, -34.0, 0.0)
+	key_light.light_color = Color(1.0, 0.96, 0.88)
+	key_light.light_energy = 1.55
+	key_light.shadow_enabled = false
+	add_child(key_light)
 
-	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-35.0, 145.0, 0.0)
-	fill.light_color = Color(0.55, 0.78, 1.0)
-	fill.light_energy = 0.42
-	add_child(fill)
+	var fill_light := DirectionalLight3D.new()
+	fill_light.rotation_degrees = Vector3(-32.0, 148.0, 0.0)
+	fill_light.light_color = Color(0.52, 0.78, 1.0)
+	fill_light.light_energy = 0.50
+	add_child(fill_light)
+
+	var rim_light := DirectionalLight3D.new()
+	rim_light.rotation_degrees = Vector3(-20.0, 178.0, 0.0)
+	rim_light.light_color = Color(0.86, 0.95, 1.0)
+	rim_light.light_energy = 0.65
+	add_child(rim_light)
+
+func _make_pbr_tile_textures(base_col: Color, grout_col: Color, tiles: int, base_rough: float, grout_rough: float) -> Dictionary:
+	var sz := 128
+	var alb := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var nrm := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var rgh := Image.create(sz, sz, false, Image.FORMAT_L8)
+	var step := sz / tiles
+	for y in range(sz):
+		var ly := y % step
+		for x in range(sz):
+			var lx := x % step
+			var is_grout := (lx < 2 or ly < 2)
+			var tile_hash := sin(float((x / step) * 37 + (y / step) * 73)) * 0.025
+			var c := grout_col if is_grout else Color(
+				clampf(base_col.r + tile_hash, 0.0, 1.0),
+				clampf(base_col.g + tile_hash, 0.0, 1.0),
+				clampf(base_col.b + tile_hash, 0.0, 1.0)
+			)
+			# Leggera Ambient Occlusion nei bordi delle fughe
+			if not is_grout and (lx < 5 or ly < 5):
+				c = c.darkened(0.08)
+			alb.set_pixel(x, y, c)
+			var nx := 0.5
+			var ny := 0.5
+			if lx == 2: nx = 0.72
+			elif lx == step - 1: nx = 0.28
+			if ly == 2: ny = 0.72
+			elif ly == step - 1: ny = 0.28
+			nrm.set_pixel(x, y, Color(nx, ny, 0.96, 1.0))
+			var rv := grout_rough if is_grout else clampf(base_rough + tile_hash, 0.05, 0.95)
+			rgh.set_pixel(x, y, Color(rv, rv, rv, 1.0))
+	return {
+		"albedo": ImageTexture.create_from_image(alb),
+		"normal": ImageTexture.create_from_image(nrm),
+		"roughness": ImageTexture.create_from_image(rgh),
+	}
 
 func _build_basin() -> void:
 	# Vasca olimpica reale 32m x 20m (piu' grande del campo di gioco 26m x 16m!)
 	var bw := GameConstants.BASIN_HALF_W * 2.0
 	var bh := GameConstants.BASIN_HALF_H * 2.0
+	var basin_pbr := _make_pbr_tile_textures(Color(0.08, 0.50, 0.78), Color(0.03, 0.22, 0.38), 4, 0.24, 0.68)
 	var tile_mat := StandardMaterial3D.new()
-	tile_mat.albedo_color = Color(0.08, 0.48, 0.74)
-	if ResourceLoader.exists("res://assets/water/textureWater.png"):
-		tile_mat.albedo_texture = load("res://assets/water/textureWater.png")
-		tile_mat.uv1_scale = Vector3(16.0, 10.0, 1.0)
-	tile_mat.roughness = 0.35
+	tile_mat.albedo_texture = basin_pbr["albedo"]
+	tile_mat.normal_enabled = true
+	tile_mat.normal_texture = basin_pbr["normal"]
+	tile_mat.normal_scale = 0.75
+	tile_mat.roughness_texture = basin_pbr["roughness"]
+	tile_mat.uv1_scale = Vector3(12.0, 8.0, 1.0)
 
 	add_child(_make_box(Vector3(bw, 0.4, bh), Vector3(0.0, -GameConstants.POOL_DEPTH - 0.2, 0.0), tile_mat, false))
 
@@ -132,9 +194,17 @@ func _build_water() -> void:
 	add_child(water_mesh)
 
 func _build_deck_and_stadium() -> void:
+	var deck_pbr := _make_pbr_tile_textures(Color(0.75, 0.80, 0.86), Color(0.46, 0.52, 0.58), 4, 0.52, 0.85)
 	var deck_mat := StandardMaterial3D.new()
-	deck_mat.albedo_color = Color(0.76, 0.81, 0.86)
-	deck_mat.roughness = 0.72
+	deck_mat.albedo_texture = deck_pbr["albedo"]
+	deck_mat.normal_enabled = true
+	deck_mat.normal_texture = deck_pbr["normal"]
+	deck_mat.normal_scale = 0.65
+	deck_mat.roughness_texture = deck_pbr["roughness"]
+	deck_mat.clearcoat_enabled = true
+	deck_mat.clearcoat = 0.28 # Effetto bordo piscina leggermente bagnato
+	deck_mat.clearcoat_roughness = 0.22
+	deck_mat.uv1_scale = Vector3(14.0, 3.0, 1.0)
 
 	var bw := GameConstants.BASIN_HALF_W
 	var bh := GameConstants.BASIN_HALF_H

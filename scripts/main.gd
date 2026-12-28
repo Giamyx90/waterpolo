@@ -1199,6 +1199,14 @@ func _update_camera(delta: float) -> void:
 		target_pos = Vector3(_ball.position.x - side * 7.2, 4.6, 8.8)
 		target_look = Vector3(_ball.position.x, 0.65, _ball.position.z * 0.45)
 
+	var target_fov := 44.0
+	if _state == GameState.ANTHEM or _state == GameState.REPLAY:
+		target_fov = 36.0
+	elif _state == GameState.FREE_THROW or _state == GameState.PENALTY_SHOT:
+		target_fov = 38.0
+	elif _state == GameState.SPECIAL_CUTIN:
+		target_fov = 34.0
+	_camera.fov = lerpf(_camera.fov, target_fov, minf(1.0, delta * 4.5))
 	var shake_v := Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * _shake * 0.32
 	_camera.position = _camera.position.lerp(target_pos, minf(1.0, delta * 4.5)) + shake_v
 	_camera.look_at(target_look, Vector3.UP)

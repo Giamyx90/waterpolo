@@ -108,7 +108,10 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	]
 	var mat_skin := StandardMaterial3D.new()
 	mat_skin.albedo_color = skin_tones[(number + team * 2) % skin_tones.size()]
-	mat_skin.roughness = 0.50
+	mat_skin.roughness = 0.38
+	mat_skin.clearcoat_enabled = true
+	mat_skin.clearcoat = 0.72 # Pelle bagnata realistica!
+	mat_skin.clearcoat_roughness = 0.14
 	_apply_human_materials(_model_root, mat_skin)
 
 	_skeleton = _find_skeleton(_model_root)
@@ -272,7 +275,10 @@ func _attach_water_polo_cap() -> void:
 
 	var cap_mat := StandardMaterial3D.new()
 	cap_mat.albedo_color = cap_col
-	cap_mat.roughness = 0.22
+	cap_mat.roughness = 0.20
+	cap_mat.clearcoat_enabled = true
+	cap_mat.clearcoat = 0.55
+	cap_mat.clearcoat_roughness = 0.16
 	_cap_mat = cap_mat
 	var ear_mat := StandardMaterial3D.new()
 	ear_mat.albedo_color = ear_col
@@ -331,9 +337,9 @@ func _attach_water_polo_cap() -> void:
 	gb.size = Vector3(0.22, 0.058, 0.055)
 	gog.mesh = gb
 	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.08, 0.12, 0.20)
-	gmat.roughness = 0.10
-	gmat.metallic = 0.6
+	gmat.albedo_color = Color(0.06, 0.10, 0.18)
+	gmat.roughness = 0.08
+	gmat.metallic = 0.86 # Vetro scuro riflettente!
 	gog.material_override = gmat
 	gog.position = Vector3(0.0, 0.095, 0.13)
 	gog.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

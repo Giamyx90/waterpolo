@@ -9,6 +9,7 @@ var special_team: int = -1
 var special_timer: float = 0.0
 
 var _mesh: MeshInstance3D
+var _shadow: MeshInstance3D
 var _aura: MeshInstance3D
 var _time: float = 0.0
 
@@ -21,15 +22,33 @@ func _ready() -> void:
 	sm.rings = 16
 	_mesh.mesh = sm
 
-	# Materiale gomma opaca da vera palla da pallanuoto (Mikasa/Kap7: zero effetto plastica lucida!)
+	# PBR gomma opaca con Normal Map antiscivolo (classica palla arancione a righe nere!)
+	var tex_pair := _make_water_polo_textures()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = _make_water_polo_texture()
+	mat.albedo_texture = tex_pair["albedo"]
+	mat.normal_enabled = true
+	mat.normal_texture = tex_pair["normal"]
+	mat.normal_scale = 0.9
 	mat.roughness = 0.88
 	mat.metallic = 0.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	_mesh.material_override = mat
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
+
+	# Contact Shadow morbida sulla superficie dell'acqua
+	_shadow = MeshInstance3D.new()
+	var qm := PlaneMesh.new()
+	qm.size = Vector2(0.72, 0.72)
+	_shadow.mesh = qm
+	var sh_mat := StandardMaterial3D.new()
+	sh_mat.albedo_texture = _make_blob_shadow_tex()
+	sh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow.material_override = sh_mat
+	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow.top_level = true
+	add_child(_shadow)
 
 	_aura = MeshInstance3D.new()
 	var am := SphereMesh.new()
@@ -45,11 +64,11 @@ func _ready() -> void:
 	_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_aura)
 
-func _make_water_polo_texture() -> ImageTexture:
-	# Classica palla da pallanuoto ARANCIONE opaca con righe/scanalature nere in gomma ruvida!
+func _make_water_polo_textures() -> Dictionary:
 	var w := 256
 	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var albedo_img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var normal_img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var col_orange := Color(0.95, 0.48, 0.08)
 	var col_seam := Color(0.06, 0.06, 0.08)
 
@@ -59,18 +78,39 @@ func _make_water_polo_texture() -> ImageTexture:
 			var u := float(x) / float(w)
 			var panel_u := fposmod(u * 6.0, 1.0)
 			var dist_u := minf(panel_u, 1.0 - panel_u)
-			# Righe curve caratteristiche stile Mikasa da pallanuoto
 			var wave_eq := absf(v - 0.5 - sin(u * TAU * 3.0) * 0.04)
 			var polar := (v < 0.09 or v > 0.91)
-			var grain := sin(float(x * 19 + y * 37)) * 0.020 # micro-grip gomma opaca
-			var c := Color(
+			var is_seam := (dist_u < 0.042 or wave_eq < 0.032 or polar)
+
+			# Micro-grip gomma ruvida (albedo + derivata per normal map)
+			var gx := cos(float(x * 19 + y * 37)) * 0.16
+			var gy := sin(float(x * 23 - y * 29)) * 0.16
+			var grain := gx * 0.08
+			var c := col_seam if is_seam else Color(
 				clampf(col_orange.r + grain, 0.0, 1.0),
 				clampf(col_orange.g + grain * 0.7, 0.0, 1.0),
 				clampf(col_orange.b + grain * 0.3, 0.0, 1.0)
 			)
-			if dist_u < 0.042 or wave_eq < 0.032 or polar:
-				c = col_seam
-			img.set_pixel(x, y, c)
+			albedo_img.set_pixel(x, y, c)
+
+			var nx := clampf(0.5 + (0.0 if not is_seam else -0.22) + gx * 0.5, 0.0, 1.0)
+			var ny := clampf(0.5 + (0.0 if not is_seam else -0.22) + gy * 0.5, 0.0, 1.0)
+			normal_img.set_pixel(x, y, Color(nx, ny, 0.96, 1.0))
+
+	return {
+		"albedo": ImageTexture.create_from_image(albedo_img),
+		"normal": ImageTexture.create_from_image(normal_img),
+	}
+
+func _make_blob_shadow_tex() -> ImageTexture:
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var d := Vector2(float(x) - half + 0.5, float(y) - half + 0.5).length() / half
+			var a := clampf((1.0 - d * d) * 0.42, 0.0, 0.42)
+			img.set_pixel(x, y, Color(0.01, 0.06, 0.14, a))
 	return ImageTexture.create_from_image(img)
 
 func reset_center() -> void:
@@ -105,3 +145,10 @@ func tick_visual(delta: float) -> void:
 	if spd > 0.2:
 		_mesh.rotation.x += delta * spd * 1.4
 		_mesh.rotation.z -= delta * spd * 0.9
+
+	# Aggiorna contact shadow sulla superficie acqua (scala in base all'altezza!)
+	if _shadow != null:
+		var h := maxf(0.0, position.y - GameConstants.BALL_RADIUS)
+		var sc := clampf(1.0 + h * 0.14, 1.0, 1.9)
+		_shadow.global_position = Vector3(position.x, 0.085, position.z)
+		_shadow.scale = Vector3(sc, 1.0, sc)

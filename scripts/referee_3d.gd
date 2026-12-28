@@ -37,6 +37,26 @@ func setup(p_z: float, p_look_dir: float, athlete_scene: PackedScene) -> void:
 	_model.rotation.y = 0.0 if look_dir > 0.0 else PI
 	add_child(_model)
 
+	# Contact Shadow morbida sotto i piedi dell'arbitro sul deck
+	var sh := MeshInstance3D.new()
+	var qm := PlaneMesh.new()
+	qm.size = Vector2(0.95, 0.95)
+	sh.mesh = qm
+	var sh_img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for sy in range(32):
+		for sx in range(32):
+			var d := Vector2(float(sx) - 15.5, float(sy) - 15.5).length() / 16.0
+			var a := clampf((1.0 - d * d) * 0.45, 0.0, 0.45)
+			sh_img.set_pixel(sx, sy, Color(0.02, 0.05, 0.10, a))
+	var sh_mat := StandardMaterial3D.new()
+	sh_mat.albedo_texture = ImageTexture.create_from_image(sh_img)
+	sh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh.material_override = sh_mat
+	sh.position = Vector3(0.0, 0.02, 0.0)
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sh)
+
 	var skin_mat := StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.86, 0.67, 0.52)
 	skin_mat.roughness = 0.50
