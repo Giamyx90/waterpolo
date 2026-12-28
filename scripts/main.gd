@@ -123,6 +123,7 @@ var _ai_decision_timer: float = 0.0
 var _replay_frames: Array[Dictionary] = []
 var _replay_sample_acc: float = 0.0
 var _replay_cursor: float = 0.0
+var _replay_lock_timer: float = 0.0
 
 # UI 2D
 var _ui_layer: CanvasLayer
@@ -1047,6 +1048,7 @@ func _set_state(new_state: GameState) -> void:
 			_goal_burst_done = false
 		GameState.REPLAY:
 			_replay_cursor = 0.0
+			_replay_lock_timer = 0.85
 			_audio.play("select", -5.0, 0.85)
 		GameState.GAME_OVER:
 			_lbl_go_score.text = "%d  -  %d" % [_score_blue, _score_red]
@@ -1100,10 +1102,10 @@ func _handle_touch_event(event: InputEvent) -> bool:
 			return true
 		return false
 	if _state == GameState.REPLAY:
-		if event is InputEventScreenTouch and event.pressed:
+		if event is InputEventScreenTouch and event.pressed and _replay_lock_timer <= 0.0:
 			_finish_replay()
 			return true
-		return false
+		return true
 	if _state == GameState.TITLE or _state == GameState.GAME_OVER or _paused:
 		return false
 	if event is InputEventScreenTouch:
@@ -1208,7 +1210,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_start_quarter_one()
 			return
 		if _state == GameState.REPLAY:
-			if kc == KEY_SPACE or kc == KEY_D or kc == KEY_ENTER or kc == KEY_KP_ENTER:
+			if _replay_lock_timer <= 0.0 and (kc == KEY_SPACE or kc == KEY_D or kc == KEY_ENTER or kc == KEY_KP_ENTER):
 				_finish_replay()
 			return
 		if _state == GameState.FREE_THROW and _foul_award_team == 0:
@@ -1635,6 +1637,8 @@ func _record_replay_frame(delta: float) -> void:
 		_replay_frames.pop_front()
 
 func _tick_replay(delta: float) -> void:
+	_replay_lock_timer = maxf(0.0, _replay_lock_timer - delta)
+	_ball.holder = null
 	# Replay fluido con INTERPOLAZIONE lineare tra frame (rallentatore 0.62x senza scatti!)
 	_replay_cursor += delta * 18.5
 	var i0 := int(floorf(_replay_cursor))
