@@ -134,6 +134,7 @@ var _bar_spirit_blue: ProgressBar
 var _bar_spirit_red: ProgressBar
 var _lbl_spirit_ready: Label
 var _lbl_pause: Label
+var _pause_panel: Control
 var _lbl_excl_blue: Label
 var _bar_excl_blue: ProgressBar
 var _lbl_excl_red: Label
@@ -484,11 +485,22 @@ func _setup_ui() -> void:
 	_bar_charge.visible = false
 	_hud_root.add_child(_bar_charge)
 
-	_lbl_pause = _make_label("PAUSA  (Premi P per riprendere)", 34, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_pause = _make_label("PAUSA", 34, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_pause.position = Vector2(240, 330)
 	_lbl_pause.size = Vector2(800, 56)
 	_lbl_pause.visible = false
 	_hud_root.add_child(_lbl_pause)
+
+	var btn_pause_hud := Button.new()
+	btn_pause_hud.text = "PAUSA"
+	btn_pause_hud.position = Vector2(1056, 94)
+	btn_pause_hud.size = Vector2(86, 30)
+	btn_pause_hud.add_theme_font_size_override("font_size", 13)
+	btn_pause_hud.add_theme_stylebox_override("normal", _make_panel_style(Color(0.04, 0.14, 0.28, 0.88), GameConstants.GOLD, 2))
+	btn_pause_hud.add_theme_color_override("font_color", GameConstants.GOLD)
+	btn_pause_hud.focus_mode = Control.FOCUS_NONE
+	btn_pause_hud.pressed.connect(_toggle_pause)
+	_hud_root.add_child(btn_pause_hud)
 
 	var controls_lbl := _make_label(
 		"FRECCE: Nuota/Mira  |  S: Passa/Cambia  |  D: Tira (tieni) / Difendi  |  A: Cross  |  Q: Fallo Grave  |  SPAZIO/E: Tiro Speciale  |  SHIFT: Scatto",
@@ -506,7 +518,87 @@ func _setup_ui() -> void:
 	_gameover_panel = _build_gameover_panel()
 	_ui_layer.add_child(_gameover_panel)
 
+	_pause_panel = _build_pause_panel()
+	_pause_panel.visible = false
+	_ui_layer.add_child(_pause_panel)
+
 	_setup_touch_controls()
+
+func _can_pause_now() -> bool:
+	return _state != GameState.TITLE and _state != GameState.GAME_OVER
+
+func _set_paused(p: bool) -> void:
+	_paused = p
+	if _lbl_pause != null:
+		_lbl_pause.visible = false
+	if _pause_panel != null:
+		_pause_panel.visible = _paused
+
+func _toggle_pause() -> void:
+	if not _can_pause_now():
+		return
+	_set_paused(not _paused)
+	_audio.play("select", -5.0, 1.05 if _paused else 0.95)
+
+func _build_pause_panel() -> Control:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.01, 0.05, 0.12, 0.68)
+	root.add_child(dim)
+
+	var card := Panel.new()
+	card.position = Vector2(430, 195)
+	card.size = Vector2(420, 330)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.10, 0.22, 0.96), GameConstants.GOLD, 3))
+	root.add_child(card)
+
+	var title := _make_label("PAUSA", 40, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	title.position = Vector2(20, 22); title.size = Vector2(380, 52)
+	card.add_child(title)
+
+	var hint := _make_label("Premi ESC o P per riprendere", 14, Color(0.84, 0.94, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+	hint.position = Vector2(20, 74); hint.size = Vector2(380, 22)
+	card.add_child(hint)
+
+	var btn_resume := Button.new()
+	btn_resume.text = "RIPRENDI"
+	btn_resume.position = Vector2(60, 114); btn_resume.size = Vector2(300, 50)
+	btn_resume.add_theme_font_size_override("font_size", 21)
+	btn_resume.add_theme_stylebox_override("normal", _make_panel_style(Color(0.08, 0.56, 0.96), GameConstants.GOLD, 2))
+	btn_resume.add_theme_color_override("font_color", Color.WHITE)
+	btn_resume.pressed.connect(func():
+		_set_paused(false)
+		_audio.play("select", -5.0, 1.0)
+	)
+	card.add_child(btn_resume)
+
+	var btn_restart := Button.new()
+	btn_restart.text = "RICOMINCIA PARTITA"
+	btn_restart.position = Vector2(60, 178); btn_restart.size = Vector2(300, 46)
+	btn_restart.add_theme_font_size_override("font_size", 18)
+	btn_restart.add_theme_stylebox_override("normal", _make_panel_style(Color(0.10, 0.28, 0.46), Color(0.42, 0.78, 1.0), 2))
+	btn_restart.add_theme_color_override("font_color", Color.WHITE)
+	btn_restart.pressed.connect(func():
+		_set_paused(false)
+		_start_new_match()
+	)
+	card.add_child(btn_restart)
+
+	var btn_menu := Button.new()
+	btn_menu.text = "MENU PRINCIPALE"
+	btn_menu.position = Vector2(60, 238); btn_menu.size = Vector2(300, 46)
+	btn_menu.add_theme_font_size_override("font_size", 18)
+	btn_menu.add_theme_stylebox_override("normal", _make_panel_style(Color(0.32, 0.12, 0.16), GameConstants.RED_GLOW, 2))
+	btn_menu.add_theme_color_override("font_color", Color.WHITE)
+	btn_menu.pressed.connect(func():
+		_set_paused(false)
+		_set_state(GameState.TITLE)
+	)
+	card.add_child(btn_menu)
+
+	return root
 
 func _build_title_panel() -> Control:
 	var root := Control.new()
@@ -741,7 +833,7 @@ func _start_new_match() -> void:
 	_team_fouls_blue = 0; _team_fouls_red = 0
 	_quarter = 1; _quarter_time = GameConstants.QUARTER_DURATION
 	_overtime = false; _sides_swapped = false
-	_paused = false; _lbl_pause.visible = false
+	_set_paused(false)
 	_spirit_blue = 60.0; _spirit_red = 35.0
 	_shot_clock = GameConstants.SHOT_CLOCK_DURATION
 	_possession_team = -1
@@ -1004,13 +1096,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_muted = not _muted
 			AudioServer.set_bus_mute(0, _muted)
 			return
-		if kc == KEY_P and (_state == GameState.PLAYING or _state == GameState.SWIM_OFF or _state == GameState.PENALTY_SHOT or _state == GameState.FREE_THROW):
-			_paused = not _paused
-			_lbl_pause.visible = _paused
-			return
-		if kc == KEY_ESCAPE and _state != GameState.TITLE:
-			_paused = false; _lbl_pause.visible = false
-			_set_state(GameState.TITLE)
+		if (kc == KEY_P or kc == KEY_ESCAPE) and _can_pause_now():
+			_toggle_pause()
 			return
 		if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 			if _state == GameState.TITLE or _state == GameState.GAME_OVER:
