@@ -139,6 +139,7 @@ var _lbl_pause: Label
 var _pause_panel: Control
 var _lbl_commentary: Label
 var _commentary_timer: float = 0.0
+var _commentary_cooldown: float = 0.0
 var _lbl_excl_blue: Label
 var _bar_excl_blue: ProgressBar
 var _lbl_excl_red: Label
@@ -188,18 +189,21 @@ func _stop_real_anthem() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("if(window._aqAnthem){try{window._aqAnthem.pause();window._aqAnthem.currentTime=0;}catch(e){}}")
 
-func _commentate(text: String, speak_voice: bool = true) -> void:
+func _commentate(text: String, speak_voice: bool = true, urgent: bool = false) -> void:
+	if not urgent and _commentary_cooldown > 0.0:
+		return
 	if _lbl_commentary != null:
 		_lbl_commentary.text = text
 		_lbl_commentary.visible = true
-		_commentary_timer = 4.2
+		_commentary_timer = 2.6
+	_commentary_cooldown = 0.55 if not urgent else 0.12
 	if speak_voice and not _muted:
 		var safe := text.replace("\\", "").replace("'", " ").replace("\"", " ")
 		if OS.has_feature("web"):
-			JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('%s');u.lang='it-IT';u.rate=1.08;u.volume=0.88;window.speechSynthesis.speak(u);}catch(e){}}" % safe)
-		elif OS.get_name() == "Windows":
-			var ps_cmd := "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate=1; $s.Volume=82; $s.Speak('%s')" % safe
-			OS.create_process("powershell.exe", PackedStringArray(["-WindowStyle", "Hidden", "-NoProfile", "-Command", ps_cmd]), false)
+			JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('%s');u.lang='it-IT';u.rate=1.24;u.volume=0.88;window.speechSynthesis.speak(u);}catch(e){}}" % safe)
+		elif OS.get_name() == "Windows" and urgent:
+			var ps_cmd := "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate=2; $s.Volume=80; $s.Speak('%s')" % safe
+			OS.create_process("powershell.exe", PackedStringArray(["-WindowStyle", "Hidden", "-NoProfile", "-NonInteractive", "-Command", ps_cmd]), false)
 
 func _play_national_anthem(code: String) -> void:
 	if _anthem_player == null:
@@ -799,7 +803,7 @@ func _build_title_panel() -> Control:
 	card.add_child(gfx_btn)
 
 	var spec_btn := Button.new()
-	spec_btn.text = "TIRO POTENTE: OFF"
+	spec_btn.text = "CUT-IN TIRO: OFF"
 	spec_btn.position = Vector2(390, 484)
 	spec_btn.size = Vector2(246, 38)
 	spec_btn.add_theme_font_size_override("font_size", 14)
@@ -807,7 +811,7 @@ func _build_title_panel() -> Control:
 	spec_btn.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
 	spec_btn.pressed.connect(func():
 		_special_shots_enabled = not _special_shots_enabled
-		spec_btn.text = "TIRO POTENTE: ON" if _special_shots_enabled else "TIRO POTENTE: OFF"
+		spec_btn.text = "CUT-IN TIRO: ON" if _special_shots_enabled else "CUT-IN TIRO: OFF"
 		spec_btn.add_theme_stylebox_override("normal", _make_panel_style(
 			Color(0.34, 0.24, 0.06) if _special_shots_enabled else Color(0.14, 0.18, 0.26),
 			GameConstants.GOLD if _special_shots_enabled else Color(0.60, 0.72, 0.86), 2
@@ -1244,6 +1248,8 @@ func _on_primary_pressed() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _commentary_cooldown > 0.0:
+		_commentary_cooldown -= delta
 	if _commentary_timer > 0.0:
 		_commentary_timer -= delta
 		if _commentary_timer <= 0.0 and _lbl_commentary != null:
@@ -1724,6 +1730,7 @@ func _check_2m_offside(delta: float) -> void:
 
 func _call_foul(award_team: int, pos: Vector3, title: String, sub: String, is_exclusion: bool, culprit: Swimmer3D) -> void:
 	_audio.play("whistle", -1.0, 1.05 if not is_exclusion else 1.38)
+	_commentate("Espulsione temporanea! Uomo in più!" if is_exclusion else title.capitalize(), true, is_exclusion)
 	_charging_shot = false; _shot_charge = 0.0; _aim_line.visible = false
 	_ball.holder = null; _ball.velocity = Vector3.ZERO; _ball.is_special = false
 	for p in _players:
@@ -1911,6 +1918,8 @@ func _handle_pass_or_switch() -> void:
 			_release_ball(passer, dir * clampf(11.2 + diff.length() * 0.48, 11.2, 16.8) + Vector3(0, 2.2, 0))
 			passer.facing = dir; passer.throw_anim = 1.0
 			_audio.play("pass", -3.0, randf_range(0.95, 1.12))
+			var p_lines := ["Buon passaggio!", "Giro palla rapido.", "Scarica sul compagno.", "Pallone in avanti!"]
+			_commentate(p_lines[randi() % p_lines.size()], true, false)
 			_spirit_blue = minf(100.0, _spirit_blue + 5.0)
 			_select_player(target)
 	else:
@@ -1946,6 +1955,7 @@ func _handle_cross() -> void:
 	passer.facing = dir; passer.throw_anim = 1.0
 	_shot_clock = GameConstants.SHOT_CLOCK_DURATION
 	_audio.play("pass", -2.0, 0.85)
+	_commentate("Lancio lungo in avanti!", true, false)
 	if best_mate != null:
 		_select_player(best_mate)
 
@@ -1979,6 +1989,7 @@ func _release_shot() -> void:
 	_shot_charge = 0.0
 	_shot_clock = GameConstants.SHOT_CLOCK_DURATION
 	_audio.play("shoot", -2.0, lerpf(0.95, 1.35, power / 19.5))
+	_commentate("Tiro potente!" if power > 15.8 else "Conclusione in porta!", true, true)
 	_spawn_burst(Vector3(p.position.x, 0.2, p.position.z), 10, Color(0.92, 0.99, 1.0), 3.6, 0.12)
 	_shake = maxf(_shake, lerpf(0.25, 0.9, power / 19.5))
 	if _state == GameState.PENALTY_SHOT or _state == GameState.FREE_THROW:
@@ -1986,8 +1997,6 @@ func _release_shot() -> void:
 		_set_state(GameState.PLAYING)
 
 func _try_player_special() -> void:
-	if not _special_shots_enabled:
-		return
 	if _ball.holder == null or _ball.holder.team != 0:
 		return
 	if _spirit_blue < 50.0:
@@ -2002,7 +2011,13 @@ func _trigger_special_cutin(shooter: Swimmer3D, team: int) -> void:
 	_cutin_dir = _get_aim_towards_goal(shooter, team)
 	shooter.facing = _cutin_dir
 	_shake = 1.2
+	if not _special_shots_enabled:
+		# Esegue subito il tiro forte SENZA animazione cut-in ne' scritta!
+		_execute_special_shot()
+		_commentate("Gran bordata in porta!", true, true)
+		return
 	_set_state(GameState.SPECIAL_CUTIN)
+	_commentate("Tiro potente!", true, true)
 
 func _execute_special_shot() -> void:
 	if _cutin_shooter == null: return
@@ -2074,8 +2089,8 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 		p.facing = p.facing.lerp(dir_g, minf(1.0, delta * 12.0)).normalized()
 		p.velocity = p.velocity.lerp(dir_g * 4.4 * spd_mult, minf(1.0, delta * 8.5))
 
-		# Tiro Speciale IA se spirito pieno in zona pericolosa
-		if _special_shots_enabled and p.team == 1 and _spirit_red >= 100.0 and dg < 11.5:
+		# Tiro Speciale IA se spirito pieno in zona pericolosa (rispetta CUT-IN ON/OFF)
+		if p.team == 1 and _spirit_red >= 100.0 and dg < 11.5:
 			_spirit_red = 0.0; _ai_decision_timer = 0.0; _trigger_special_cutin(p, 1); return
 
 		# Trova l'angolo LIBERO opposto al portiere avversario
@@ -2347,7 +2362,7 @@ func _on_goal(scoring_team: int) -> void:
 	_ref_far.signal_goal(); _ref_near.signal_goal()
 	_shake = 1.6
 	_audio.play("goal", -1.0, 1.0 if scoring_team == 0 else 0.94)
-	_commentate("Goal! Splendida rete di %s!" % scorer_name.capitalize())
+	_commentate("Goal! Rete di %s!" % scorer_name.capitalize(), true, true)
 	_set_state(GameState.GOAL)
 
 func _update_hud() -> void:
@@ -2363,7 +2378,7 @@ func _update_hud() -> void:
 	_lbl_man_up_red.text = "%dv%d" % [_red_man_up, _blue_man_up]
 	_bar_spirit_blue.value = _spirit_blue
 	_bar_spirit_red.value = _spirit_red
-	_lbl_spirit_ready.visible = (_special_shots_enabled and _state == GameState.PLAYING and _spirit_blue >= 50.0 and _ball.holder != null and _ball.holder.team == 0)
+	_lbl_spirit_ready.visible = (_state == GameState.PLAYING and _spirit_blue >= 50.0 and _ball.holder != null and _ball.holder.team == 0)
 	_bar_charge.visible = _charging_shot
 	_bar_charge.value = _shot_charge * 100.0
 	_update_excl_panel(0, _lbl_excl_blue, _bar_excl_blue)
