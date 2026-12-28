@@ -48,6 +48,8 @@ var _cpu_nation_idx: int = 1    # UNGHERIA
 var _anthem_phase: int = 0      # 0 = inno squadra 1, 1 = inno squadra 2
 var _anthem_player: AudioStreamPlayer
 var _anthem_http: HTTPRequest
+var _anthem_pending_code: String = ""
+const ANTHEM_DURATION := 14.0
 var _lbl_team_a_name: Label
 var _lbl_team_b_name: Label
 var _lbl_excl_a_title: Label
@@ -172,13 +174,19 @@ func _setup_anthem_player() -> void:
 	_anthem_http.request_completed.connect(_on_anthem_http_completed)
 
 func _on_anthem_http_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if _state != GameState.ANTHEM or _muted:
-		return
 	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200 and body.size() > 4096:
+		if _anthem_pending_code != "":
+			var cache_path := "user://anthem_%s.mp3" % _anthem_pending_code
+			var f := FileAccess.open(cache_path, FileAccess.WRITE)
+			if f != null:
+				f.store_buffer(body)
+				f.close()
+		if _state != GameState.ANTHEM or _muted:
+			return
 		var mp3 := AudioStreamMP3.new()
 		mp3.data = body
 		_anthem_player.stream = mp3
-		_anthem_player.volume_db = -6.0
+		_anthem_player.volume_db = -5.0
 		_anthem_player.play()
 
 func _stop_real_anthem() -> void:
@@ -211,8 +219,19 @@ func _play_national_anthem(code: String) -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("try{window._aqAnthem=new Audio('%s');window._aqAnthem.volume=0.45;window._aqAnthem.play().catch(function(){});}catch(e){}" % url)
 		return
-	# Su Desktop (GIOCA.bat): scarica e riproduce l'MP3 reale nativamente tramite AudioStreamMP3!
+	# Su Desktop (GIOCA.bat): usa cache locale istantanea user:// se presente, altrimenti scarica e salva!
+	var cache_path := "user://anthem_%s.mp3" % code
+	if FileAccess.file_exists(cache_path):
+		var bytes := FileAccess.get_file_as_bytes(cache_path)
+		if bytes.size() > 4096:
+			var mp3 := AudioStreamMP3.new()
+			mp3.data = bytes
+			_anthem_player.stream = mp3
+			_anthem_player.volume_db = -5.0
+			_anthem_player.play()
+			return
 	if _anthem_http != null:
+		_anthem_pending_code = code
 		var headers := PackedStringArray(["User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept: */*"])
 		var err := _anthem_http.request(url, headers)
 		if err == OK:
@@ -1006,7 +1025,7 @@ func _set_state(new_state: GameState) -> void:
 
 	match new_state:
 		GameState.ANTHEM:
-			_state_timer = 4.2
+			_state_timer = ANTHEM_DURATION
 		GameState.QUARTER_START:
 			_state_timer = 1.5
 		GameState.SWIM_OFF:
@@ -1273,7 +1292,7 @@ func _process(delta: float) -> void:
 			if _state_timer <= 0.0:
 				if _anthem_phase == 0:
 					_anthem_phase = 1
-					_state_timer = 4.2
+					_state_timer = ANTHEM_DURATION
 					var tb: Dictionary = GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]
 					_play_national_anthem(String(tb["code"]))
 				else:
@@ -1367,7 +1386,7 @@ func _update_camera(delta: float) -> void:
 		target_pos = Vector3(sin(ang) * 18.0, 9.8, cos(ang) * 16.5)
 		target_look = Vector3(0.0, 0.3, 0.0)
 	elif _state == GameState.ANTHEM:
-		var pan_x := lerpf(-7.2, -1.6, 1.0 - _state_timer / 4.2) if _anthem_phase == 0 else lerpf(1.6, 7.2, 1.0 - _state_timer / 4.2)
+		var pan_x := lerpf(-7.2, -1.6, 1.0 - _state_timer / ANTHEM_DURATION) if _anthem_phase == 0 else lerpf(1.6, 7.2, 1.0 - _state_timer / ANTHEM_DURATION)
 		target_pos = Vector3(pan_x, 4.2, 7.8)
 		target_look = Vector3(pan_x, 0.65, -2.5)
 	elif _state == GameState.FREE_THROW and _foul_can_shoot_direct and _foul_give_ball_to != null:
