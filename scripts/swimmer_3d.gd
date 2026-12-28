@@ -434,9 +434,10 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 			target_pivot_y = -GameConstants.SWIMMER_Y - 0.14
 		target_pivot_y += sin(_wake_time * 5.4 + number) * 0.025
 	else:
-		# Eggbeater verticale immerso fino alle spalle + salto controllato fuori al tiro
-		var shot_jump := maxf(charge_ratio * 0.22, throw_anim * 0.16)
-		target_pitch = 0.08 - charge_ratio * 0.14 + throw_anim * 0.22
+		# Eggbeater verticale immerso fino alle spalle + GAMBATA A RANA esplosiva per uscire fino al costume al tiro!
+		var is_shot_jump := (charge_ratio > 0.08 or throw_anim > 0.08)
+		var shot_jump := maxf(charge_ratio * 0.36, throw_anim * 0.30) if is_shot_jump else 0.0
+		target_pitch = 0.08 - charge_ratio * 0.16 + throw_anim * 0.24
 		target_model_y = -1.36
 		target_pivot_y = -GameConstants.SWIMMER_Y - 0.06 + shot_jump + sin(_wake_time * 4.2 + number) * 0.02
 
@@ -565,17 +566,24 @@ func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 			_skeleton.set_bone_pose_rotation(_idx_head, _rest_head)
 
 		if has_ball or charge_ratio > 0.05 or throw_anim > 0.05:
-			var coil_yaw := -0.58 * charge_ratio + throw_anim * 0.56
+			# Spinta con GAMBATA A RANA simultanea per uscire dall'acqua fino al costume!
+			_animate_breaststroke_jump_legs(charge_ratio, throw_anim)
+			# Torsione busto indietro (caricamento) -> scatto esplosivo avanti al rilascio
+			var coil_yaw := -0.72 * charge_ratio + throw_anim * 0.62
 			if _idx_spine2 >= 0:
-				_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(-0.12 * charge_ratio + throw_anim * 0.20, coil_yaw, 0.0)))
-			_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(-1.15 * maxf(0.25, charge_ratio), 0.0, 0.38))
+				_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(-0.14 * charge_ratio + throw_anim * 0.24, coil_yaw, 0.0)))
+			# Braccio opposto (sinistro): spinge indietro/sotto l'acqua per dare slancio e contrappeso al tiro!
+			var off_pitch := 0.32 + charge_ratio * 0.65 - throw_anim * 0.55
+			_apply_arm_world_delta(_idx_uarm_l, _rest_uarm_l, Vector3(off_pitch, 0.18 * charge_ratio, 0.62))
 			if _idx_larm_l >= 0:
-				_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.28, 0.0, 0.0)))
-			var shoot_pitch := -2.35 - charge_ratio * 0.52 + throw_anim * 2.05
-			var shoot_elbow := 1.15 - throw_anim * 0.92
-			_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(shoot_pitch, -0.22 * charge_ratio, -0.28))
+				_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.45, 0.0, 0.0)))
+			# Braccio tiratore (destro): carico INDIETRO dietro il corpo con gomito flesso -> frustata in avanti!
+			var shoot_pitch := -1.85 - charge_ratio * 0.85 + throw_anim * 2.35
+			var shoot_yaw := -0.52 * charge_ratio + throw_anim * 0.35
+			var shoot_elbow := 1.28 - throw_anim * 1.05
+			_apply_arm_world_delta(_idx_uarm_r, _rest_uarm_r, Vector3(shoot_pitch, shoot_yaw, -0.58 + throw_anim * 0.32))
 			if _idx_larm_r >= 0:
-				_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(maxf(0.15, shoot_elbow), 0.0, 0.0)))
+				_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(maxf(0.12, shoot_elbow), 0.0, 0.0)))
 		else:
 			if _idx_spine2 >= 0:
 				_skeleton.set_bone_pose_rotation(_idx_spine2, _rest_spine2 * Quaternion.from_euler(Vector3(0.0, scull * 0.16, 0.0)))
@@ -585,6 +593,22 @@ func _animate_swim_skeleton(is_swimming: bool, _spd: float) -> void:
 				_skeleton.set_bone_pose_rotation(_idx_larm_l, _rest_larm_l * Quaternion.from_euler(Vector3(0.82, 0.0, 0.0)))
 			if _idx_larm_r >= 0:
 				_skeleton.set_bone_pose_rotation(_idx_larm_r, _rest_larm_r * Quaternion.from_euler(Vector3(0.82, 0.0, 0.0)))
+
+func _animate_breaststroke_jump_legs(charge: float, release: float) -> void:
+	# Gambata a RANA SIMULTANEA (entrambi i lati sincronizzati!) per spingere il tiratore fuori fino al costume:
+	# Caricamento: ginocchia flesse e divaricate in alto; Rilascio: frustata simultanea in estensione verso il basso!
+	var kick_ext := clampf(release * 1.4 - charge * 0.25, -0.35, 1.0)
+	var spread := lerpf(0.72, 0.18, maxf(0.0, kick_ext))
+	var thigh_x := lerpf(-1.22, -0.32, maxf(0.0, kick_ext))
+	var calf_x := lerpf(1.42, 0.22, maxf(0.0, kick_ext))
+	if _idx_thigh_l >= 0:
+		_skeleton.set_bone_pose_rotation(_idx_thigh_l, _rest_thigh_l * Quaternion.from_euler(Vector3(thigh_x, 0.0, -spread)))
+	if _idx_thigh_r >= 0:
+		_skeleton.set_bone_pose_rotation(_idx_thigh_r, _rest_thigh_r * Quaternion.from_euler(Vector3(thigh_x, 0.0, spread)))
+	if _idx_calf_l >= 0:
+		_skeleton.set_bone_pose_rotation(_idx_calf_l, _rest_calf_l * Quaternion.from_euler(Vector3(calf_x, 0.0, 0.18)))
+	if _idx_calf_r >= 0:
+		_skeleton.set_bone_pose_rotation(_idx_calf_r, _rest_calf_r * Quaternion.from_euler(Vector3(calf_x, 0.0, -0.18)))
 
 func _animate_eggbeater_legs(freq: float) -> void:
 	# Posizione seduta VERIFICATA matematicamente su athlete.glb:
