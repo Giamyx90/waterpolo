@@ -34,7 +34,7 @@ var _athlete_scene: PackedScene
 
 # Effetti 3D leggeri (mesh + materiali condivisi per zero stutter WebGL2!)
 var _fx_items: Array[Dictionary] = []
-var _fx_mesh: SphereMesh
+var _fx_mesh: Mesh
 var _fx_mats: Dictionary = {}
 
 # Stato partita e regole World Aquatics
@@ -53,6 +53,7 @@ var _lbl_excl_a_title: Label
 var _lbl_excl_b_title: Label
 var _lbl_pick_player: Label
 var _lbl_pick_cpu: Label
+var _ultra_graphics: bool = false
 
 var _quarter: int = 1
 var _quarter_time: float = GameConstants.QUARTER_DURATION
@@ -619,7 +620,7 @@ func _build_title_panel() -> Control:
 
 	var play_btn := Button.new()
 	play_btn.text = "GIOCA"
-	play_btn.position = Vector2(260, 418)
+	play_btn.position = Vector2(260, 412)
 	play_btn.size = Vector2(240, 62)
 	play_btn.add_theme_font_size_override("font_size", 28)
 	play_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.08, 0.56, 0.96), GameConstants.GOLD, 3))
@@ -627,6 +628,23 @@ func _build_title_panel() -> Control:
 	play_btn.add_theme_color_override("font_color", Color.WHITE)
 	play_btn.pressed.connect(_start_new_match)
 	card.add_child(play_btn)
+
+	# Selettore Doppio Profilo Grafico (WEB FLUID / ULTRA)
+	var gfx_btn := Button.new()
+	gfx_btn.text = "GRAFICA: WEB FLUID"
+	gfx_btn.position = Vector2(260, 484)
+	gfx_btn.size = Vector2(240, 38)
+	gfx_btn.add_theme_font_size_override("font_size", 15)
+	gfx_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.06, 0.22, 0.38), Color(0.32, 0.80, 1.0), 2))
+	gfx_btn.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
+	gfx_btn.pressed.connect(func():
+		_ultra_graphics = not _ultra_graphics
+		gfx_btn.text = "GRAFICA: ULTRA" if _ultra_graphics else "GRAFICA: WEB FLUID"
+		if _pool != null:
+			_pool.apply_graphics_profile(_ultra_graphics)
+		_audio.play("select", -5.0, 1.12 if _ultra_graphics else 0.95)
+	)
+	card.add_child(gfx_btn)
 
 	return root
 
@@ -1207,8 +1225,10 @@ func _update_camera(delta: float) -> void:
 	elif _state == GameState.SPECIAL_CUTIN:
 		target_fov = 34.0
 	_camera.fov = lerpf(_camera.fov, target_fov, minf(1.0, delta * 4.5))
+	# Leggero Handheld Sway da ripresa Broadcast TV
+	var sway := Vector3(sin(_time * 1.15) * 0.08, sin(_time * 0.82) * 0.05, cos(_time * 0.95) * 0.04)
 	var shake_v := Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * _shake * 0.32
-	_camera.position = _camera.position.lerp(target_pos, minf(1.0, delta * 4.5)) + shake_v
+	_camera.position = _camera.position.lerp(target_pos + sway, minf(1.0, delta * 4.5)) + shake_v
 	_camera.look_at(target_look, Vector3.UP)
 
 func _update_aim_line(shooter: Swimmer3D) -> void:
@@ -2165,6 +2185,9 @@ func _update_hud() -> void:
 	_bar_charge.value = _shot_charge * 100.0
 	_update_excl_panel(0, _lbl_excl_blue, _bar_excl_blue)
 	_update_excl_panel(1, _lbl_excl_red, _bar_excl_red)
+	if _pool != null:
+		var jumbo_t := "GG %02d:%02d" % [secs / 60, secs % 60] if _overtime else "Q%d  %02d:%02d" % [_quarter, secs / 60, secs % 60]
+		_pool.update_scoreboard(_score_blue, _score_red, jumbo_t, _shot_clock)
 
 func _update_excl_panel(team: int, lbl: Label, bar: ProgressBar) -> void:
 	var list := _blue_team if team == 0 else _red_team
@@ -2197,19 +2220,21 @@ func _spawn_single_fx(pos: Vector3, vel: Vector3, col: Color, life: float, radiu
 	if _fx_items.size() > 36:
 		return
 	if _fx_mesh == null:
-		_fx_mesh = SphereMesh.new()
-		_fx_mesh.radius = 1.0
-		_fx_mesh.height = 2.0
-		_fx_mesh.radial_segments = 6
-		_fx_mesh.rings = 4
+		var qm := QuadMesh.new()
+		qm.size = Vector2(2.6, 2.6)
+		_fx_mesh = qm
 	var key := col.to_html(false)
 	var mat: StandardMaterial3D
 	if _fx_mats.has(key):
 		mat = _fx_mats[key]
 	else:
 		mat = StandardMaterial3D.new()
-		mat.albedo_color = col
+		mat.albedo_texture = load("res://assets/textures/splash_spray.png") as Texture2D
+		mat.albedo_color = Color(col.r, col.g, col.b, 0.90)
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		_fx_mats[key] = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = _fx_mesh
@@ -2280,8 +2305,8 @@ class OverlayCanvas extends Node2D:
 			draw_circle(Vector2(54, 118), 9.0, Color(1.0, 0.18, 0.18, 0.55 + pulse * 0.45))
 			draw_string_outline(font, Vector2(72, 127), "REPLAY GOL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, 5, Color(0, 0, 0))
 			draw_string(font, Vector2(72, 127), "REPLAY GOL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, Color.WHITE)
-			draw_string_outline(font, Vector2(0, 706), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, 4, Color(0, 0, 0))
-			draw_string(font, Vector2(0, 706), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, GameConstants.GOLD)
+			draw_string_outline(font, Vector2(0, 668), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, 4, Color(0, 0, 0))
+			draw_string(font, Vector2(0, 668), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, GameConstants.GOLD)
 
 		elif main._state == GameState.QUARTER_START or main._state == GameState.GOAL or main._state == GameState.FOUL_PAUSE:
 			var col: Color = main._banner_color

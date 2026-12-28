@@ -3,6 +3,7 @@ extends Node
 
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _ambience_player: AudioStreamPlayer
 
 func _ready() -> void:
 	var files := {
@@ -29,6 +30,41 @@ func _ready() -> void:
 		p.bus = "Master"
 		add_child(p)
 		_players.append(p)
+
+	# Sottofondo realistico di piscina olimpica + brusio pubblico (generato in loop leggero 16-bit)
+	_ambience_player = AudioStreamPlayer.new()
+	_ambience_player.stream = _build_pool_ambience()
+	_ambience_player.volume_db = -22.0
+	_ambience_player.bus = "Master"
+	add_child(_ambience_player)
+	_ambience_player.play()
+
+func _build_pool_ambience() -> AudioStreamWAV:
+	var sr := 11025
+	var n := sr * 2 # 2 secondi in loop morbido
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var lp1 := 0.0
+	var lp2 := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in range(n):
+		var white := rng.randf_range(-1.0, 1.0)
+		lp1 = lp1 * 0.96 + white * 0.04
+		lp2 = lp2 * 0.985 + lp1 * 0.015
+		var swell := 0.78 + 0.22 * sin(float(i) / float(n) * TAU)
+		var sample := clampf((lp1 * 0.6 + lp2 * 2.2) * swell * 0.48, -1.0, 1.0)
+		var pcm := int(sample * 32767.0)
+		data.encode_s16(i * 2, pcm)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sr
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n
+	wav.data = data
+	return wav
 
 func play(sound_name: String, volume_db: float = -4.0, pitch: float = 1.0) -> void:
 	if not _sounds.has(sound_name):

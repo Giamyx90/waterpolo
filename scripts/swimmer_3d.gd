@@ -168,28 +168,41 @@ func setup(p_team: int, p_role: String, p_num: int, p_home: Vector3, athlete_sce
 	add_child(_card_mesh)
 
 func _build_water_wake() -> void:
-	# Onda circolare di base
-	_wake_ring = _make_ring(0.46, 0.56, Color(0.92, 0.98, 1.0, 0.42))
-	_wake_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.04, 0.0)
+	# Onda circolare morbida con sprite alpha reale (wake_ring.png)
+	_wake_ring = MeshInstance3D.new()
+	var wq := QuadMesh.new()
+	wq.size = Vector2(1.45, 1.45)
+	_wake_ring.mesh = wq
+	var wm := StandardMaterial3D.new()
+	wm.albedo_texture = load("res://assets/textures/wake_ring.png") as Texture2D
+	wm.albedo_color = Color(0.94, 0.99, 1.0, 0.56)
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_wake_ring.material_override = wm
+	_wake_ring.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	_wake_ring.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.045, 0.0)
+	_wake_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_wake_ring)
 
-	# Schiumetta bianca leggera attorno alle spalle/braccia (niente aste/frecce a V rigide!)
+	# Billboard spray di schiuma reale (splash_spray.png) al posto delle sfere!
 	var foam_mat := StandardMaterial3D.new()
-	foam_mat.albedo_color = Color(0.93, 0.98, 1.0, 0.62)
+	foam_mat.albedo_texture = load("res://assets/textures/splash_spray.png") as Texture2D
+	foam_mat.albedo_color = Color(0.95, 0.99, 1.0, 0.65)
 	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	foam_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	foam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	var puff_mesh := SphereMesh.new()
-	puff_mesh.radius = 0.16
-	puff_mesh.height = 0.08
-	puff_mesh.radial_segments = 8
-	puff_mesh.rings = 4
+	var puff_mesh := QuadMesh.new()
+	puff_mesh.size = Vector2(0.46, 0.46)
 	for i in range(2):
 		var puff := MeshInstance3D.new()
 		puff.mesh = puff_mesh
 		puff.material_override = foam_mat
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		puff.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.05, 0.0)
+		puff.position = Vector3(0.0, -GameConstants.SWIMMER_Y + 0.06, 0.0)
 		add_child(puff)
 		_foam_puffs.append(puff)
 
