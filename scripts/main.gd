@@ -956,7 +956,9 @@ func _set_state(new_state: GameState) -> void:
 			_audio.play("select", -5.0, 0.85)
 		GameState.GAME_OVER:
 			_lbl_go_score.text = "%d  -  %d" % [_score_blue, _score_red]
-			_lbl_go_stats.text = "Falli: Azzurri %d  •  Sharks %d" % [_team_fouls_blue, _team_fouls_red]
+			var p_name: String = String(GameConstants.NATIONAL_TEAMS[_player_nation_idx]["name"])
+			var c_name: String = String(GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]["name"])
+			_lbl_go_stats.text = "Falli: %s %d  •  %s %d" % [p_name, _team_fouls_blue, c_name, _team_fouls_red]
 			if _score_blue > _score_red:
 				_lbl_go_title.text = "VITTORIA!"
 				_lbl_go_title.add_theme_color_override("font_color", GameConstants.GOLD)
@@ -2218,7 +2220,8 @@ func _handle_out_of_sideline(side_z: int) -> void:
 	var ez := -7.2 if side_z < 0 else 7.2
 	var ox := clampf(_ball.position.x, -11.0, 11.0)
 	_audio.play("splash", -4.0, 1.15)
-	_call_foul(award, Vector3(ox, 0, ez), "FALLO LATERALE!", "RIMESSA AZZURRI" if award == 0 else "RIMESSA SHARKS", false, null)
+	var award_name: String = String(GameConstants.NATIONAL_TEAMS[_player_nation_idx if award == 0 else _cpu_nation_idx]["name"]).to_upper()
+	_call_foul(award, Vector3(ox, 0, ez), "FALLO LATERALE!", "RIMESSA %s" % award_name, false, null)
 
 func _handle_out_of_endline(side: int) -> void:
 	var def_team := (0 if side < 0 else 1) if not _sides_swapped else (1 if side < 0 else 0)

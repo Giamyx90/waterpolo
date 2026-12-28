@@ -1,7 +1,7 @@
 class_name Swimmer3D
 extends Node3D
 
-var team: int = 0 # 0 = Azzurri (Blu), 1 = Sharks (Rosso)
+var team: int = 0 # 0 = Giocatore, 1 = Avversario
 var role: String = "FIELD" # "GK" o "FIELD"
 var number: int = 1
 var is_captain: bool = false
