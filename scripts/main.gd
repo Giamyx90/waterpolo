@@ -189,21 +189,14 @@ func _stop_real_anthem() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("if(window._aqAnthem){try{window._aqAnthem.pause();window._aqAnthem.currentTime=0;}catch(e){}}")
 
-func _commentate(text: String, speak_voice: bool = true, urgent: bool = false) -> void:
+func _commentate(text: String, _speak_voice: bool = false, urgent: bool = false) -> void:
 	if not urgent and _commentary_cooldown > 0.0:
 		return
 	if _lbl_commentary != null:
 		_lbl_commentary.text = text
 		_lbl_commentary.visible = true
-		_commentary_timer = 2.6
-	_commentary_cooldown = 0.55 if not urgent else 0.12
-	if speak_voice and not _muted:
-		var safe := text.replace("\\", "").replace("'", " ").replace("\"", " ")
-		if OS.has_feature("web"):
-			JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('%s');u.lang='it-IT';u.rate=1.24;u.volume=0.88;window.speechSynthesis.speak(u);}catch(e){}}" % safe)
-		elif OS.get_name() == "Windows" and urgent:
-			var ps_cmd := "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate=2; $s.Volume=80; $s.Speak('%s')" % safe
-			OS.create_process("powershell.exe", PackedStringArray(["-WindowStyle", "Hidden", "-NoProfile", "-NonInteractive", "-Command", ps_cmd]), false)
+		_commentary_timer = 2.4
+	_commentary_cooldown = 0.50 if not urgent else 0.12
 
 func _play_national_anthem(code: String) -> void:
 	if _anthem_player == null:
@@ -1181,8 +1174,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			AudioServer.set_bus_mute(0, _muted)
 			if _muted:
 				_stop_real_anthem()
-				if OS.has_feature("web"):
-					JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();}catch(e){}}")
 			return
 		if (kc == KEY_P or kc == KEY_ESCAPE) and _can_pause_now():
 			_toggle_pause()
