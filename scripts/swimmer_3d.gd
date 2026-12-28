@@ -409,36 +409,36 @@ func tick_visual(delta: float, _special_ready: bool) -> void:
 	if is_excluded or is_fouled_out:
 		# L'espulso resta IN ACQUA nel pozzetto d'angolo in posizione verticale!
 		target_pitch = 0.05
-		target_model_y = -1.28
-		target_pivot_y = -GameConstants.SWIMMER_Y + 0.04 + sin(_wake_time * 3.8 + number) * 0.03
+		target_model_y = -1.36
+		target_pivot_y = -GameConstants.SWIMMER_Y - 0.08 + sin(_wake_time * 3.8 + number) * 0.025
 	elif role == "GK":
-		# Portiere: assetto alto in eggbeater + salto esplosivo durante la parata!
-		var gk_jump := sin(minf(1.0, goal_dive_timer / 0.55) * PI) * 0.34 if goal_dive_timer > 0.0 else 0.0
+		# Portiere: spalle/testa fuori in eggbeater + slancio realistico sulla parata (non fuori dall'acqua!)
+		var gk_jump := sin(minf(1.0, goal_dive_timer / 0.55) * PI) * 0.24 if goal_dive_timer > 0.0 else 0.0
 		target_pitch = 0.06
-		target_model_y = -1.26
-		target_pivot_y = -GameConstants.SWIMMER_Y + 0.08 + gk_jump + sin(_wake_time * 4.4 + number) * 0.025
+		target_model_y = -1.34
+		target_pivot_y = -GameConstants.SWIMMER_Y - 0.04 + gk_jump + sin(_wake_time * 4.4 + number) * 0.02
 	elif is_swimming:
 		if is_backstroke and not is_dribbling:
-			target_pitch = -1.36 # ORIZZONTALE a DORSO ALTO sull'acqua!
-			target_model_y = -1.18
-			target_pivot_y = -GameConstants.SWIMMER_Y + 0.06
+			target_pitch = -1.36 # ORIZZONTALE a DORSO ALTO immerso a filo d'acqua
+			target_model_y = -1.26
+			target_pivot_y = -GameConstants.SWIMMER_Y - 0.16
 		elif is_dribbling:
-			# Dribbling pallanuoto: testa alta sull'onda frontale che spinge la palla
+			# Dribbling pallanuoto: testa e spalle fuori, corpo immerso che genera l'onda frontale
 			target_pitch = 1.12
-			target_model_y = -1.18
-			target_pivot_y = -GameConstants.SWIMMER_Y + 0.11
+			target_model_y = -1.26
+			target_pivot_y = -GameConstants.SWIMMER_Y - 0.10
 		else:
-			# Stile libero pallanuoto: busto leggermente inclinato (hip drop controllato da gambata veloce!)
+			# Stile libero pallanuoto: busto e gambe IMMERSI, testa/spalle/gomito alto fuori dall'acqua!
 			target_pitch = 1.38
-			target_model_y = -1.18
-			target_pivot_y = -GameConstants.SWIMMER_Y + 0.09
-		target_pivot_y += sin(_wake_time * 5.4 + number) * 0.03
+			target_model_y = -1.26
+			target_pivot_y = -GameConstants.SWIMMER_Y - 0.14
+		target_pivot_y += sin(_wake_time * 5.4 + number) * 0.025
 	else:
-		# Eggbeater verticale + "Jump" esplosivo fuori dall'acqua quando si carica o rilascia un tiro!
-		var shot_jump := maxf(charge_ratio * 0.34, throw_anim * 0.24)
+		# Eggbeater verticale immerso fino alle spalle + salto controllato fuori al tiro
+		var shot_jump := maxf(charge_ratio * 0.22, throw_anim * 0.16)
 		target_pitch = 0.08 - charge_ratio * 0.14 + throw_anim * 0.22
-		target_model_y = -1.28
-		target_pivot_y = -GameConstants.SWIMMER_Y + 0.05 + shot_jump + sin(_wake_time * 4.2 + number) * 0.025
+		target_model_y = -1.36
+		target_pivot_y = -GameConstants.SWIMMER_Y - 0.06 + shot_jump + sin(_wake_time * 4.2 + number) * 0.02
 
 	_swim_pivot.position.y = lerpf(_swim_pivot.position.y, target_pivot_y, minf(1.0, delta * 12.0))
 	_model_root.position.y = lerpf(_model_root.position.y, target_model_y, minf(1.0, delta * 10.0))
