@@ -136,6 +136,8 @@ var _bar_spirit_red: ProgressBar
 var _lbl_spirit_ready: Label
 var _lbl_pause: Label
 var _pause_panel: Control
+var _lbl_commentary: Label
+var _commentary_timer: float = 0.0
 var _lbl_excl_blue: Label
 var _bar_excl_blue: ProgressBar
 var _lbl_excl_red: Label
@@ -164,10 +166,35 @@ func _setup_anthem_player() -> void:
 	_anthem_player.bus = "Master"
 	add_child(_anthem_player)
 
+func _stop_real_anthem() -> void:
+	if _anthem_player != null:
+		_anthem_player.stop()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("if(window._aqAnthem){try{window._aqAnthem.pause();window._aqAnthem.currentTime=0;}catch(e){}}")
+
+func _commentate(text: String, speak_voice: bool = true) -> void:
+	if _lbl_commentary != null:
+		_lbl_commentary.text = text
+		_lbl_commentary.visible = true
+		_commentary_timer = 4.2
+	if speak_voice and not _muted and OS.has_feature("web"):
+		var safe := text.replace("\\", "").replace("'", " ").replace("\"", " ")
+		JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('%s');u.lang='it-IT';u.rate=1.08;u.volume=0.88;window.speechSynthesis.speak(u);}catch(e){}}" % safe)
+
 func _play_national_anthem(code: String) -> void:
 	if _anthem_player == null:
 		return
-	# Frequenze reali + durate/ritmo riconoscibili per ciascuna Nazionale (16-bit PCM)
+	_stop_real_anthem()
+	if OS.has_feature("web"):
+		var iso_map := {
+			"ITA":"it","HUN":"hu","ESP":"es","SRB":"rs","CRO":"hr","GRE":"gr","MNE":"me","USA":"us",
+			"FRA":"fr","NED":"nl","GER":"de","AUS":"au","JPN":"jp","BRA":"br","CAN":"ca","CHN":"cn"
+		}
+		var iso: String = String(iso_map.get(code, "it"))
+		var url := "https://nationalanthems.info/%s.mp3" % iso
+		JavaScriptBridge.eval("try{window._aqAnthem=new Audio('%s');window._aqAnthem.volume=0.45;window._aqAnthem.play().catch(function(){});}catch(e){}" % url)
+		return
+	# Fallback locale offline/desktop (16-bit PCM)
 	const C4 := 261.63; const D4 := 293.66; const Eb4 := 311.13; const E4 := 329.63
 	const F4 := 349.23; const Fs4 := 369.99; const G4 := 392.00; const Ab4 := 415.30
 	const A4 := 440.00; const Bb4 := 466.16; const B4 := 493.88; const C5 := 523.25
@@ -491,6 +518,12 @@ func _setup_ui() -> void:
 	_lbl_pause.size = Vector2(800, 56)
 	_lbl_pause.visible = false
 	_hud_root.add_child(_lbl_pause)
+
+	_lbl_commentary = _make_label("", 17, Color(1.0, 0.96, 0.84), HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_commentary.position = Vector2(180, 650)
+	_lbl_commentary.size = Vector2(920, 30)
+	_lbl_commentary.visible = false
+	_hud_root.add_child(_lbl_commentary)
 
 	var btn_pause_hud := Button.new()
 	btn_pause_hud.text = "PAUSA"
@@ -876,13 +909,13 @@ func _setup_anthem_lineup() -> void:
 		_red_team[i].reset_to_pos(Vector3(1.4 + i * 1.02, 0, -2.5), Vector3(0, 0, 1))
 
 func _start_quarter_one() -> void:
-	if _anthem_player != null:
-		_anthem_player.stop()
+	_stop_real_anthem()
 	_setup_swim_off_positions()
 	_audio.play("whistle", -2.0, 1.0)
 	_banner_text = "1° QUARTO"
 	_banner_sub = "SPRINT INIZIALE (SWIM-OFF)!"
 	_banner_color = GameConstants.GOLD
+	_commentate("Fischio d'inizio! Si parte con lo sprint!")
 	_set_state(GameState.QUARTER_START)
 
 func _setup_swim_off_positions() -> void:
@@ -1116,6 +1149,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if kc == KEY_M:
 			_muted = not _muted
 			AudioServer.set_bus_mute(0, _muted)
+			if _muted:
+				_stop_real_anthem()
+				if OS.has_feature("web"):
+					JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();}catch(e){}}")
 			return
 		if (kc == KEY_P or kc == KEY_ESCAPE) and _can_pause_now():
 			_toggle_pause()
@@ -1181,6 +1218,10 @@ func _on_primary_pressed() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _commentary_timer > 0.0:
+		_commentary_timer -= delta
+		if _commentary_timer <= 0.0 and _lbl_commentary != null:
+			_lbl_commentary.visible = false
 	_update_camera(delta)
 	_update_fx(delta)
 	_update_hud()
@@ -2264,20 +2305,23 @@ func _handle_out_of_endline(side: int) -> void:
 		_audio.play("whistle", -3.0, 1.10)
 		_foul_notice = "RIMESSA DAL FONDO DEL PORTIERE"
 		_foul_notice_timer = 1.5
+		_commentate("Rimessa dal fondo del portiere.", false)
 
 func _on_goal(scoring_team: int) -> void:
 	_last_scorer = scoring_team
+	var scorer_name := ""
 	if scoring_team == 0:
-		var t_name: String = String(GameConstants.NATIONAL_TEAMS[_player_nation_idx]["name"]).to_upper()
-		_score_blue += 1; _banner_text = "GOAL!"; _banner_sub = t_name; _banner_color = GameConstants.BLUE_GLOW
+		scorer_name = String(GameConstants.NATIONAL_TEAMS[_player_nation_idx]["name"]).to_upper()
+		_score_blue += 1; _banner_text = "GOAL!"; _banner_sub = scorer_name; _banner_color = GameConstants.BLUE_GLOW
 	else:
-		var t_name: String = String(GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]["name"]).to_upper()
-		_score_red += 1; _banner_text = "GOAL!"; _banner_sub = t_name; _banner_color = GameConstants.RED_GLOW
+		scorer_name = String(GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]["name"]).to_upper()
+		_score_red += 1; _banner_text = "GOAL!"; _banner_sub = scorer_name; _banner_color = GameConstants.RED_GLOW
 	_goal_net_side = _get_goal_side(1 - scoring_team)
 	_pool.trigger_net_ripple(_goal_net_side)
 	_ref_far.signal_goal(); _ref_near.signal_goal()
 	_shake = 1.6
 	_audio.play("goal", -1.0, 1.0 if scoring_team == 0 else 0.94)
+	_commentate("Goal! Splendida rete di %s!" % scorer_name.capitalize())
 	_set_state(GameState.GOAL)
 
 func _update_hud() -> void:

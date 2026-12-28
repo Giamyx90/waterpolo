@@ -5,6 +5,9 @@ var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _ambience_player: AudioStreamPlayer
 
+# Attenuazione globale per mantenere gli effetti morbidi ed equilibrati sotto telecronaca e inni
+const SFX_GAIN_DB := -10.0
+
 func _ready() -> void:
 	var files := {
 		"click": "res://assets/audio_pro/click.wav",
@@ -31,7 +34,7 @@ func _ready() -> void:
 		add_child(p)
 		_players.append(p)
 
-	# Sottofondo realistico 44.1kHz di piscina olimpica + brusio pubblico
+	# Sottofondo morbido 44.1kHz di piscina olimpica
 	if ResourceLoader.exists("res://assets/audio_pro/ambience.wav"):
 		var amb := load("res://assets/audio_pro/ambience.wav") as AudioStreamWAV
 		if amb != null:
@@ -40,7 +43,7 @@ func _ready() -> void:
 			amb.loop_end = int(amb.get_length() * amb.mix_rate)
 			_ambience_player = AudioStreamPlayer.new()
 			_ambience_player.stream = amb
-			_ambience_player.volume_db = -20.0
+			_ambience_player.volume_db = -28.0
 			_ambience_player.bus = "Master"
 			add_child(_ambience_player)
 			_ambience_player.play()
@@ -49,14 +52,15 @@ func play(sound_name: String, volume_db: float = -3.0, pitch: float = 1.0) -> vo
 	if not _sounds.has(sound_name):
 		return
 	var stream: AudioStream = _sounds[sound_name]
+	var final_db := volume_db + SFX_GAIN_DB
 	for p in _players:
 		if not p.playing:
 			p.stream = stream
-			p.volume_db = volume_db
+			p.volume_db = final_db
 			p.pitch_scale = pitch
 			p.play()
 			return
 	_players[0].stream = stream
-	_players[0].volume_db = volume_db
+	_players[0].volume_db = final_db
 	_players[0].pitch_scale = pitch
 	_players[0].play()
