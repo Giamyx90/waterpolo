@@ -474,7 +474,7 @@ func _setup_ui() -> void:
 	_bar_excl_red = _make_bar(Vector2(18, 54), Vector2(186, 10), GameConstants.GOLD, GameConstants.EXCLUSION_DURATION)
 	excl_r.add_child(_bar_excl_red)
 
-	_lbl_spirit_ready = _make_label("[SPAZIO / E] TIDAL CANNON PRONTO!", 17, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_spirit_ready = _make_label("[SPAZIO / E] TIRO POTENTE PRONTO!", 17, GameConstants.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_spirit_ready.position = Vector2(390, 92)
 	_lbl_spirit_ready.size = Vector2(500, 26)
 	_lbl_spirit_ready.visible = false
@@ -2157,14 +2157,16 @@ func _handle_out_of_endline(side: int) -> void:
 func _on_goal(scoring_team: int) -> void:
 	_last_scorer = scoring_team
 	if scoring_team == 0:
-		_score_blue += 1; _banner_text = "GOOOAL!!"; _banner_sub = "AZZURRI WAVE!"; _banner_color = GameConstants.BLUE_GLOW
+		var t_name: String = String(GameConstants.NATIONAL_TEAMS[_player_nation_idx]["name"]).to_upper()
+		_score_blue += 1; _banner_text = "GOAL!"; _banner_sub = t_name; _banner_color = GameConstants.BLUE_GLOW
 	else:
-		_score_red += 1; _banner_text = "GOOOAL!!"; _banner_sub = "CRIMSON SHARKS!"; _banner_color = GameConstants.RED_GLOW
+		var t_name: String = String(GameConstants.NATIONAL_TEAMS[_cpu_nation_idx]["name"]).to_upper()
+		_score_red += 1; _banner_text = "GOAL!"; _banner_sub = t_name; _banner_color = GameConstants.RED_GLOW
 	_goal_net_side = _get_goal_side(1 - scoring_team)
 	_pool.trigger_net_ripple(_goal_net_side)
 	_ref_far.signal_goal(); _ref_near.signal_goal()
 	_shake = 1.6
-	_audio.play("goal", 0.0, 1.0 if scoring_team == 0 else 0.86)
+	_audio.play("goal", -1.0, 1.0 if scoring_team == 0 else 0.94)
 	_set_state(GameState.GOAL)
 
 func _update_hud() -> void:
@@ -2294,17 +2296,18 @@ class OverlayCanvas extends Node2D:
 			draw_colored_polygon(poly, Color(team_col.r * 0.4, team_col.g * 0.4, team_col.b * 0.65, 0.88))
 			draw_line(poly[0], poly[1], GameConstants.GOLD, 5.0)
 			draw_line(poly[3], poly[2], GameConstants.GOLD, 5.0)
-			var move_name := "TIDAL CANNON!!" if main._cutin_team == 0 else "SHARK TORPEDO!!"
-			draw_string_outline(font, Vector2(0, 382), move_name, HORIZONTAL_ALIGNMENT_CENTER, 1280, 68, 12, Color(0.02, 0.04, 0.12))
-			draw_string(font, Vector2(0, 382), move_name, HORIZONTAL_ALIGNMENT_CENTER, 1280, 68, GameConstants.GOLD)
+			var team_name: String = String(GameConstants.NATIONAL_TEAMS[main._player_nation_idx if main._cutin_team == 0 else main._cpu_nation_idx]["name"]).to_upper()
+			var move_name := "TIRO POTENTE  •  %s" % team_name
+			draw_string_outline(font, Vector2(0, 382), move_name, HORIZONTAL_ALIGNMENT_CENTER, 1280, 56, 12, Color(0.02, 0.04, 0.12))
+			draw_string(font, Vector2(0, 382), move_name, HORIZONTAL_ALIGNMENT_CENTER, 1280, 56, GameConstants.GOLD)
 
 		elif main._state == GameState.REPLAY:
 			draw_rect(Rect2(0, 0, 1280, 44), Color(0.0, 0.0, 0.0, 0.72), true)
 			draw_rect(Rect2(0, 676, 1280, 44), Color(0.0, 0.0, 0.0, 0.72), true)
 			var pulse := 0.5 + 0.5 * sin(main._time * 10.0)
 			draw_circle(Vector2(54, 118), 9.0, Color(1.0, 0.18, 0.18, 0.55 + pulse * 0.45))
-			draw_string_outline(font, Vector2(72, 127), "REPLAY GOL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, 5, Color(0, 0, 0))
-			draw_string(font, Vector2(72, 127), "REPLAY GOL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, Color.WHITE)
+			draw_string_outline(font, Vector2(72, 127), "REPLAY GOAL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, 5, Color(0, 0, 0))
+			draw_string(font, Vector2(72, 127), "REPLAY GOAL", HORIZONTAL_ALIGNMENT_LEFT, 300, 26, Color.WHITE)
 			draw_string_outline(font, Vector2(0, 668), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, 4, Color(0, 0, 0))
 			draw_string(font, Vector2(0, 668), "Premi SPAZIO / D o tocca per saltare il replay", HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, GameConstants.GOLD)
 
