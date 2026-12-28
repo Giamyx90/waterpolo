@@ -345,19 +345,6 @@ func _attach_water_polo_cap() -> void:
 		lbl.rotation.y = side_dir * PI * 0.5
 		attach.add_child(lbl)
 
-	var gog := MeshInstance3D.new()
-	var gb := BoxMesh.new()
-	gb.size = Vector3(0.22, 0.058, 0.055)
-	gog.mesh = gb
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.06, 0.10, 0.18)
-	gmat.roughness = 0.08
-	gmat.metallic = 0.86 # Vetro scuro riflettente!
-	gog.material_override = gmat
-	gog.position = Vector3(0.0, 0.095, 0.13)
-	gog.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	attach.add_child(gog)
-
 func show_card(is_red: bool, duration: float = 2.0) -> void:
 	var cm := StandardMaterial3D.new()
 	cm.albedo_color = Color(0.98, 0.14, 0.14) if is_red else Color(1.0, 0.88, 0.10)
