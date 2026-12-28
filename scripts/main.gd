@@ -54,6 +54,7 @@ var _lbl_excl_b_title: Label
 var _lbl_pick_player: Label
 var _lbl_pick_cpu: Label
 var _ultra_graphics: bool = false
+var _special_shots_enabled: bool = false
 
 var _quarter: int = 1
 var _quarter_time: float = GameConstants.QUARTER_DURATION
@@ -721,12 +722,12 @@ func _build_title_panel() -> Control:
 	play_btn.pressed.connect(_start_new_match)
 	card.add_child(play_btn)
 
-	# Selettore Doppio Profilo Grafico (WEB FLUID / ULTRA)
+	# Selettore Doppio Profilo Grafico (WEB FLUID / ULTRA) + Tiro Potente (OFF / ON)
 	var gfx_btn := Button.new()
 	gfx_btn.text = "GRAFICA: WEB FLUID"
-	gfx_btn.position = Vector2(260, 484)
-	gfx_btn.size = Vector2(240, 38)
-	gfx_btn.add_theme_font_size_override("font_size", 15)
+	gfx_btn.position = Vector2(124, 484)
+	gfx_btn.size = Vector2(246, 38)
+	gfx_btn.add_theme_font_size_override("font_size", 14)
 	gfx_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.06, 0.22, 0.38), Color(0.32, 0.80, 1.0), 2))
 	gfx_btn.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
 	gfx_btn.pressed.connect(func():
@@ -737,6 +738,24 @@ func _build_title_panel() -> Control:
 		_audio.play("select", -5.0, 1.12 if _ultra_graphics else 0.95)
 	)
 	card.add_child(gfx_btn)
+
+	var spec_btn := Button.new()
+	spec_btn.text = "TIRO POTENTE: OFF"
+	spec_btn.position = Vector2(390, 484)
+	spec_btn.size = Vector2(246, 38)
+	spec_btn.add_theme_font_size_override("font_size", 14)
+	spec_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.14, 0.18, 0.26), Color(0.60, 0.72, 0.86), 2))
+	spec_btn.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
+	spec_btn.pressed.connect(func():
+		_special_shots_enabled = not _special_shots_enabled
+		spec_btn.text = "TIRO POTENTE: ON" if _special_shots_enabled else "TIRO POTENTE: OFF"
+		spec_btn.add_theme_stylebox_override("normal", _make_panel_style(
+			Color(0.34, 0.24, 0.06) if _special_shots_enabled else Color(0.14, 0.18, 0.26),
+			GameConstants.GOLD if _special_shots_enabled else Color(0.60, 0.72, 0.86), 2
+		))
+		_audio.play("select", -5.0, 1.12 if _special_shots_enabled else 0.95)
+	)
+	card.add_child(spec_btn)
 
 	return root
 
@@ -1900,6 +1919,8 @@ func _release_shot() -> void:
 		_set_state(GameState.PLAYING)
 
 func _try_player_special() -> void:
+	if not _special_shots_enabled:
+		return
 	if _ball.holder == null or _ball.holder.team != 0:
 		return
 	if _spirit_blue < 50.0:
@@ -1987,7 +2008,7 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 		p.velocity = p.velocity.lerp(dir_g * 4.4 * spd_mult, minf(1.0, delta * 8.5))
 
 		# Tiro Speciale IA se spirito pieno in zona pericolosa
-		if p.team == 1 and _spirit_red >= 100.0 and dg < 11.5:
+		if _special_shots_enabled and p.team == 1 and _spirit_red >= 100.0 and dg < 11.5:
 			_spirit_red = 0.0; _ai_decision_timer = 0.0; _trigger_special_cutin(p, 1); return
 
 		# Trova l'angolo LIBERO opposto al portiere avversario
@@ -2272,7 +2293,7 @@ func _update_hud() -> void:
 	_lbl_man_up_red.text = "%dv%d" % [_red_man_up, _blue_man_up]
 	_bar_spirit_blue.value = _spirit_blue
 	_bar_spirit_red.value = _spirit_red
-	_lbl_spirit_ready.visible = (_state == GameState.PLAYING and _spirit_blue >= 50.0 and _ball.holder != null and _ball.holder.team == 0)
+	_lbl_spirit_ready.visible = (_special_shots_enabled and _state == GameState.PLAYING and _spirit_blue >= 50.0 and _ball.holder != null and _ball.holder.team == 0)
 	_bar_charge.visible = _charging_shot
 	_bar_charge.value = _shot_charge * 100.0
 	_update_excl_panel(0, _lbl_excl_blue, _bar_excl_blue)
