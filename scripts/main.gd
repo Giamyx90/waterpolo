@@ -2070,13 +2070,14 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 
 	if p.role == "GK":
 		var gx := _get_own_goal_x(p.team) + _get_attack_dir(p.team) * 0.92
-		var tz := clampf(_ball.position.z, -GameConstants.GOAL_HALF_W + 0.35, GameConstants.GOAL_HALF_W - 0.35)
+		var tz := clampf(_ball.position.z, -GameConstants.GOAL_HALF_W + 0.28, GameConstants.GOAL_HALF_W - 0.28)
 		# Anticipa la traiettoria dei tiri diretti verso la propria porta!
-		var ball_coming := (_ball.holder == null) and (_ball.velocity.x * _get_attack_dir(p.team) < -2.5)
+		var ball_coming := (_ball.holder == null) and (_ball.velocity.x * _get_attack_dir(p.team) < -2.2)
+		var t_to_goal := 99.0
 		if ball_coming and absf(_ball.velocity.x) > 0.5:
-			var t_to_goal := (gx - _ball.position.x) / _ball.velocity.x
-			if t_to_goal > 0.0 and t_to_goal < 1.2:
-				tz = clampf(_ball.position.z + _ball.velocity.z * t_to_goal, -GameConstants.GOAL_HALF_W + 0.35, GameConstants.GOAL_HALF_W - 0.35)
+			t_to_goal = (gx - _ball.position.x) / _ball.velocity.x
+			if t_to_goal > 0.0 and t_to_goal < 1.35:
+				tz = clampf(_ball.position.z + _ball.velocity.z * t_to_goal, -GameConstants.GOAL_HALF_W + 0.25, GameConstants.GOAL_HALF_W - 0.25)
 		if p.has_ball:
 			_gk_hold_timer = maxf(0.0, _gk_hold_timer - delta)
 			p.velocity = p.velocity.lerp(Vector3.ZERO, minf(1.0, delta * 8.0))
@@ -2089,8 +2090,13 @@ func _update_ai_player(p: Swimmer3D, delta: float) -> void:
 				_audio.play("pass", -4.0, 1.05)
 			return
 		var to_t := Vector3(gx - p.position.x, 0, tz - p.position.z)
-		var gk_spd := (6.9 if ball_coming else 5.2) * spd_mult
-		p.velocity = p.velocity.lerp(to_t.limit_length(1.0) * minf(gk_spd, to_t.length() * 7.5), minf(1.0, delta * 12.0))
+		# Avvia il TUFFO/SLANCIO visivo appena il tiro sta arrivando!
+		if ball_coming and t_to_goal > 0.0 and t_to_goal < 0.72 and absf(tz - p.position.z) > 0.28 and p.goal_dive_timer <= 0.08:
+			p.goal_dive_timer = 0.58
+			_audio.play("splash", -6.0, 1.15)
+		var gk_spd := (11.5 if ball_coming else 5.8) * maxf(0.92, spd_mult)
+		var accel := 22.0 if ball_coming else 12.0
+		p.velocity = p.velocity.lerp(to_t.limit_length(1.0) * minf(gk_spd, to_t.length() * 14.0), minf(1.0, delta * accel))
 		p.facing = Vector3(_get_attack_dir(p.team), 0, 0)
 		return
 
@@ -2288,6 +2294,37 @@ func _update_ball(delta: float) -> void:
 	elif _ball.position.z > GameConstants.POOL_BOTTOM - GameConstants.BALL_RADIUS:
 		_handle_out_of_sideline(1); return
 
+	# Controlla PRIMA la parata dei portieri (cosi' un tiro veloce non "buca" il portiere tra due frame!)
+	for p in _players:
+		if p.role != "GK" or p.is_excluded or p.is_fouled_out or p.pickup_cooldown > 0.0 or p.stun_timer > 0.0:
+			continue
+		var gk_d := Vector2(p.position.x - _ball.position.x, p.position.z - _ball.position.z).length()
+		var gk_reach := 2.05 if p.goal_dive_timer > 0.0 else 1.75
+		if gk_d < gk_reach and _ball.position.y < (GameConstants.GOAL_HEIGHT + 0.30):
+			if _ball.is_special and p.team != _ball.special_team:
+				if randf() < 0.62:
+					_ball.is_special = false
+					_ball.velocity = Vector3(-_ball.velocity.x * 0.48, 2.4, _ball.velocity.z * 0.5 + randf_range(-2.0, 2.0))
+					p.goal_dive_timer = 0.58; _audio.play("save", -2.0, 1.08); _shake = 0.7
+					_commentate("Grande parata del portiere!", false, true)
+					_spawn_burst(_ball.position, 10, Color.WHITE, 3.6, 0.13)
+					return
+				else:
+					p.stun_timer = 0.55
+					p.velocity = Vector3(_ball.velocity.x, 0, _ball.velocity.z).normalized() * 5.2
+					_audio.play("tackle", -3.0, 0.80)
+					continue
+			p.has_ball = true; _ball.holder = p; _ball.is_special = false
+			if _possession_team != p.team:
+				_possession_team = p.team; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
+			_ball.last_team = p.team
+			p.goal_dive_timer = 0.58
+			_gk_hold_timer = 0.90
+			_audio.play("save", -2.0, 1.05)
+			_commentate("Parata sicura del portiere!", false, true)
+			_spawn_burst(_ball.position, 8, Color(0.92, 0.99, 1.0), 3.0, 0.11)
+			return
+
 	var in_goal_z := absf(_ball.position.z) < GameConstants.GOAL_HALF_W - 0.15
 	var in_goal_y := _ball.position.y < GameConstants.GOAL_HEIGHT + 0.12
 	if _ball.position.x < GameConstants.POOL_LEFT + GameConstants.BALL_RADIUS:
@@ -2300,32 +2337,20 @@ func _update_ball(delta: float) -> void:
 		_handle_out_of_endline(1); return
 
 	for p in _players:
-		if p.is_excluded or p.is_fouled_out or p.pickup_cooldown > 0.0 or p.stun_timer > 0.0: continue
+		if p.role == "GK" or p.is_excluded or p.is_fouled_out or p.pickup_cooldown > 0.0 or p.stun_timer > 0.0: continue
 		var d2 := Vector2(p.position.x - _ball.position.x, p.position.z - _ball.position.z).length()
-		var is_gk := (p.role == "GK")
-		var grab_r := 1.65 if is_gk else (GameConstants.PLAYER_RADIUS + GameConstants.BALL_RADIUS + 0.14)
-		var max_h := (GameConstants.GOAL_HEIGHT + 0.25) if is_gk else 1.35
+		var grab_r := GameConstants.PLAYER_RADIUS + GameConstants.BALL_RADIUS + 0.14
+		var max_h := 1.35
 		if d2 < grab_r and _ball.position.y < max_h:
 			if _ball.is_special and p.team != _ball.special_team:
-				if is_gk and randf() < 0.45:
-					_ball.is_special = false
-					_ball.velocity = Vector3(-_ball.velocity.x * 0.48, 2.2, _ball.velocity.z * 0.5 + randf_range(-2.0, 2.0))
-					p.goal_dive_timer = 0.58; _audio.play("save", 0.0, 1.1); _shake = 0.9
-					_spawn_burst(_ball.position, 10, Color.WHITE, 3.6, 0.13)
-				else:
-					p.stun_timer = 0.72
-					p.velocity = Vector3(_ball.velocity.x, 0, _ball.velocity.z).normalized() * 6.5
-					_audio.play("tackle", -2.0, 0.75)
+				p.stun_timer = 0.72
+				p.velocity = Vector3(_ball.velocity.x, 0, _ball.velocity.z).normalized() * 6.5
+				_audio.play("tackle", -2.0, 0.75)
 				continue
 			p.has_ball = true; _ball.holder = p; _ball.is_special = false
 			if _possession_team != p.team:
 				_possession_team = p.team; _shot_clock = GameConstants.SHOT_CLOCK_DURATION
 			_ball.last_team = p.team
-			if is_gk:
-				p.goal_dive_timer = 0.55
-				_gk_hold_timer = 0.90
-				_audio.play("save", -1.0, 1.05)
-				_spawn_burst(_ball.position, 8, Color(0.92, 0.99, 1.0), 3.0, 0.11)
 			if p.team == 0 and p.role == "FIELD": _select_player(p)
 			break
 
