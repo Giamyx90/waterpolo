@@ -47,6 +47,7 @@ var _player_nation_idx: int = 0 # ITALIA
 var _cpu_nation_idx: int = 1    # UNGHERIA
 var _anthem_phase: int = 0      # 0 = inno squadra 1, 1 = inno squadra 2
 var _anthem_player: AudioStreamPlayer
+var _anthem_http: HTTPRequest
 var _lbl_team_a_name: Label
 var _lbl_team_b_name: Label
 var _lbl_excl_a_title: Label
@@ -165,10 +166,25 @@ func _setup_anthem_player() -> void:
 	_anthem_player = AudioStreamPlayer.new()
 	_anthem_player.bus = "Master"
 	add_child(_anthem_player)
+	_anthem_http = HTTPRequest.new()
+	add_child(_anthem_http)
+	_anthem_http.request_completed.connect(_on_anthem_http_completed)
+
+func _on_anthem_http_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if _state != GameState.ANTHEM or _muted:
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200 and body.size() > 4096:
+		var mp3 := AudioStreamMP3.new()
+		mp3.data = body
+		_anthem_player.stream = mp3
+		_anthem_player.volume_db = -6.0
+		_anthem_player.play()
 
 func _stop_real_anthem() -> void:
 	if _anthem_player != null:
 		_anthem_player.stop()
+	if _anthem_http != null:
+		_anthem_http.cancel_request()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("if(window._aqAnthem){try{window._aqAnthem.pause();window._aqAnthem.currentTime=0;}catch(e){}}")
 
@@ -177,24 +193,34 @@ func _commentate(text: String, speak_voice: bool = true) -> void:
 		_lbl_commentary.text = text
 		_lbl_commentary.visible = true
 		_commentary_timer = 4.2
-	if speak_voice and not _muted and OS.has_feature("web"):
+	if speak_voice and not _muted:
 		var safe := text.replace("\\", "").replace("'", " ").replace("\"", " ")
-		JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('%s');u.lang='it-IT';u.rate=1.08;u.volume=0.88;window.speechSynthesis.speak(u);}catch(e){}}" % safe)
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("if('speechSynthesis' in window){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('%s');u.lang='it-IT';u.rate=1.08;u.volume=0.88;window.speechSynthesis.speak(u);}catch(e){}}" % safe)
+		elif OS.get_name() == "Windows":
+			var ps_cmd := "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate=1; $s.Volume=82; $s.Speak('%s')" % safe
+			OS.create_process("powershell.exe", PackedStringArray(["-WindowStyle", "Hidden", "-NoProfile", "-Command", ps_cmd]), false)
 
 func _play_national_anthem(code: String) -> void:
 	if _anthem_player == null:
 		return
 	_stop_real_anthem()
+	var iso_map := {
+		"ITA":"it","HUN":"hu","ESP":"es","SRB":"rs","CRO":"hr","GRE":"gr","MNE":"me","USA":"us",
+		"FRA":"fr","NED":"nl","GER":"de","AUS":"au","JPN":"jp","BRA":"br","CAN":"ca","CHN":"cn"
+	}
+	var iso: String = String(iso_map.get(code, "it"))
+	var url := "https://nationalanthems.info/%s.mp3" % iso
 	if OS.has_feature("web"):
-		var iso_map := {
-			"ITA":"it","HUN":"hu","ESP":"es","SRB":"rs","CRO":"hr","GRE":"gr","MNE":"me","USA":"us",
-			"FRA":"fr","NED":"nl","GER":"de","AUS":"au","JPN":"jp","BRA":"br","CAN":"ca","CHN":"cn"
-		}
-		var iso: String = String(iso_map.get(code, "it"))
-		var url := "https://nationalanthems.info/%s.mp3" % iso
 		JavaScriptBridge.eval("try{window._aqAnthem=new Audio('%s');window._aqAnthem.volume=0.45;window._aqAnthem.play().catch(function(){});}catch(e){}" % url)
 		return
-	# Fallback locale offline/desktop (16-bit PCM)
+	# Su Desktop (GIOCA.bat): scarica e riproduce l'MP3 reale nativamente tramite AudioStreamMP3!
+	if _anthem_http != null:
+		var headers := PackedStringArray(["User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept: */*"])
+		var err := _anthem_http.request(url, headers)
+		if err == OK:
+			return
+	# Fallback locale offline (16-bit PCM)
 	const C4 := 261.63; const D4 := 293.66; const Eb4 := 311.13; const E4 := 329.63
 	const F4 := 349.23; const Fs4 := 369.99; const G4 := 392.00; const Ab4 := 415.30
 	const A4 := 440.00; const Bb4 := 466.16; const B4 := 493.88; const C5 := 523.25
